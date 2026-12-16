@@ -156,15 +156,41 @@ namespace Brickmates
             yield return Frames(30);
             yield return Capture(dir, "balls.jpg");
 
+            // scrolled lists: nothing may be drawn over tabs, headers or the preview
+            shopKind = Cos.Trail; scroll = 700f;
+            yield return Frames(10);
+            yield return Capture(dir, "shop_scrolled.jpg");
+            screen = Scr.Themes; scroll = 1400f;
+            yield return Frames(10);
+            yield return Capture(dir, "themes_scrolled.jpg");
+            screen = Scr.Levels; scroll = 700f; pickForRoom = false;
+            yield return Frames(10);
+            yield return Capture(dir, "levels_scrolled.jpg");
+            screen = Scr.Help; scroll = 300f;
+            yield return Frames(10);
+            yield return Capture(dir, "help.jpg");
+            screen = Scr.Settings; scroll = 0f;
+            yield return Frames(10);
+            yield return Capture(dir, "settings.jpg");
+
             screen = Scr.Awards; scroll = 0f;
             yield return Frames(20);
             yield return Capture(dir, "11.jpg");
+            scroll = 1500f;
+            yield return Frames(10);
+            yield return Capture(dir, "awards_scrolled.jpg");
 
             Festival.Force = Fest.Christmas;
             Save.Own("ev_xmas_ti1"); Save.Own("ev_xmas_tr1"); Save.Own("ev_xmas_fx1");
             OpenTrack(Fest.Christmas);
             yield return Frames(20);
             yield return Capture(dir, "track.jpg");
+            scroll = 900f;
+            yield return Frames(10);
+            yield return Capture(dir, "track_scrolled.jpg");
+            trackFest = Fest.Halloween; scroll = 0f;
+            yield return Frames(10);
+            yield return Capture(dir, "track_halloween.jpg");
             Festival.Force = null;
 
             // the title while a seasonal event is on

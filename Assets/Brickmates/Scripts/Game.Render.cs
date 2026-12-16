@@ -107,7 +107,7 @@ namespace Brickmates
                 draw.Shape(gp + V(0.04f, -0.06f), half, A(Black, 0.25f, true), Draw.SRect, t.giftSquare ? 0.03f : 0.23f);
                 float bw = t.giftBorder.a > 0f ? 0.045f : 0f;
                 draw.Shape(gp, half, t.giftBg, Draw.SRect, t.giftSquare ? 0.03f : 0.23f, bw, 0f, Pat.None, 0.3f, t.giftBorder, Up, 0.8f);
-                labels.Add(new Label { world = gp, text = Gift.Names[g.type], col = t.giftText, size = 27, font = HeadOf(t) });
+                labels.Add(new Label { world = gp, text = Gift.Names[g.type], col = t.giftText, size = 30, font = HeadOf(t) });
             }
 
             // paddles

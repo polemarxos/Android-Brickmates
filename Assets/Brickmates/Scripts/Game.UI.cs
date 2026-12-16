@@ -55,9 +55,19 @@ namespace Brickmates
             return st;
         }
 
+        static readonly HashSet<string> Fancy = new HashSet<string> { "MountainsOfChristmas", "Creepster", "Pacifico", "PressStart2P" };
+
+        /// <summary>Hard-to-read display fonts are only used for big text; smaller text uses the body font.</summary>
+        Font Readable(Font f, int size)
+        {
+            if (f == null) return Body;
+            if (size < 46 && Fancy.Contains(f.name)) return Body;
+            return f;
+        }
+
         void Txt(Rect r, string s, int size, Color c, TextAnchor a = TextAnchor.MiddleCenter, Font f = null, bool wrap = false)
         {
-            var st = Style(f ?? Body, size, a, wrap);
+            var st = Style(Readable(f, size), size, a, wrap);
             st.normal.textColor = c;
             GUI.Label(r, s, st);
         }
@@ -73,11 +83,11 @@ namespace Brickmates
 
         int Fit(string s, Font f, int size, float maxW)
         {
-            while (size > 14 && Style(f, size, TextAnchor.MiddleCenter, false).CalcSize(new GUIContent(s)).x > maxW) size -= 3;
+            while (size > 24 && Style(Readable(f, size), size, TextAnchor.MiddleCenter, false).CalcSize(new GUIContent(s)).x > maxW) size -= 2;
             return size;
         }
 
-        float TextW(string s, Font f, int size) => Style(f, size, TextAnchor.MiddleCenter, false).CalcSize(new GUIContent(s)).x;
+        float TextW(string s, Font f, int size) => Style(Readable(f, size), size, TextAnchor.MiddleCenter, false).CalcSize(new GUIContent(s)).x;
 
         static void Box(Rect r, Color c, float radius)
         {
@@ -109,6 +119,30 @@ namespace Brickmates
         Color TextOn(Color bg) => Lum(bg) > 0.55f ? Ink : Color.white;
         Color MainOf(Theme t) => Lum(t.bg) > 0.55f ? Color.Lerp(t.textMe, Ink, 0.2f) : t.textMe;
         Color Main => MainOf(th);
+
+        // ---- clipped lists: content drawn inside never spills over tabs or headers above it
+        Vector2? clipHeld;
+        float clipTop;
+
+        void ClipBegin(float top)
+        {
+            clipTop = top;
+            clipHeld = null;
+            if (click.HasValue)
+            {
+                if (click.Value.y < top) { clipHeld = click; click = null; }
+                else click = click.Value - new Vector2(0f, top);
+            }
+            GUI.BeginGroup(new Rect(0f, top, VW, Mathf.Max(0f, VH - top)));
+        }
+
+        void ClipEnd()
+        {
+            GUI.EndGroup();
+            if (click.HasValue) click = click.Value + new Vector2(0f, clipTop);
+            else if (clipHeld.HasValue) click = clipHeld;
+            clipHeld = null;
+        }
 
         bool Clicked(Rect r)
         {
@@ -299,7 +333,7 @@ namespace Brickmates
             float bx = 140f, bw = VW - 280f, by = Mathf.Max(y + 320f, VH * 0.33f);
             if (Btn(new Rect(bx, by, bw, 145), "PLAY ONLINE", 0, 58)) { Go(Scr.Online); onlineStep = 0; }
             if (Btn(new Rect(bx, by + 170, bw, 130), "PLAY WITH BUDDY", 1, 48)) StartSolo(Save.LastLevel);
-            Txt(new Rect(bx, by + 302, bw, 44), "Buddy is a computer partner · " + th.levelWord + " " + Save.LastLevel, 30, th.dim);
+            Txt(new Rect(bx, by + 302, bw, 44), "Buddy is a computer partner · " + th.levelWord + " " + Save.LastLevel, 32, th.dim);
             float hw = (bw - 30f) * 0.5f;
             float ry = by + 360f;
             if (Btn(new Rect(bx, ry, hw, 115), "LEVELS", 1, 42)) { pickForRoom = false; Go(Scr.Levels); }
@@ -317,7 +351,7 @@ namespace Brickmates
                 float cy = Mathf.Max(cardTop, VH - safeBot - ch - 80f);
                 EventCard(new Rect(70, cy, VW - 140, ch), f);
             }
-            Txt(new Rect(0, VH - safeBot - 70, VW, 50), "Best " + Save.Best.ToString("N0") + "  ·  " + Save.Points.ToString("N0") + " points in total", 30, A(th.dim, 0.85f));
+            Txt(new Rect(0, VH - safeBot - 70, VW, 50), "Best " + Save.Best.ToString("N0") + "  ·  " + Save.Points.ToString("N0") + " points in total", 32, A(th.dim, 0.85f));
         }
 
         void EventCard(Rect r, Fest f)
@@ -347,7 +381,7 @@ namespace Brickmates
             }
             int next = -1;
             for (int i = 0; i < Festival.Track.Length; i++) if (!Festival.StepOwned(f, i)) { next = i; break; }
-            Txt(new Rect(bar.x, bar.y + 40, bar.width, 40), pts.ToString("N0") + " pts" + (next >= 0 ? " · next at " + Festival.Track[next].ToString("N0") : " · all earned!"), 28, et.dim, TextAnchor.MiddleLeft);
+            Txt(new Rect(bar.x, bar.y + 40, bar.width, 40), pts.ToString("N0") + " pts" + (next >= 0 ? " · next at " + Festival.Track[next].ToString("N0") : " · all earned!"), 32, et.dim, TextAnchor.MiddleLeft);
             if (Btn(new Rect(r.xMax - 250, r.y + 185, 210, 100), "REWARDS", 0, 34)) OpenTrack(f);
         }
 
@@ -377,7 +411,7 @@ namespace Brickmates
                     if (open && !cur) Frame(r, A(Main, 0.55f), 3, rad);
                     var tc = cur ? TextOn(Main) : open ? Main : A(th.dim, 0.45f);
                     TxtS(new Rect(r.x, r.y + (Level.IsBoss(n) ? -14 : 0), r.width, r.height), n.ToString(), 56, tc, TextAnchor.MiddleCenter, Head);
-                    if (Level.IsBoss(n)) Txt(new Rect(r.x, r.yMax - 48, r.width, 36), "BOSS", 24, tc);
+                    if (Level.IsBoss(n)) Txt(new Rect(r.x, r.yMax - 48, r.width, 36), "BOSS", 32, tc);
                     if (open && Clicked(r))
                     {
                         if (pickForRoom) { hostLevel = n; pickForRoom = false; screen = Scr.Online; net.UpdateInfo(n); }
@@ -411,7 +445,7 @@ namespace Brickmates
 
             TxtS(new Rect(x0, y, 960, 70), "Your own themes", 46, Main, TextAnchor.MiddleLeft, Head);
             y += 75;
-            Txt(new Rect(x0, y, 960, 60), "Make up to " + Theme.Slots + " with the theme editor.", 30, th.dim, TextAnchor.UpperLeft, Body, true);
+            Txt(new Rect(x0, y, 960, 60), "Make up to " + Theme.Slots + " with the theme editor.", 32, th.dim, TextAnchor.UpperLeft, Body, true);
             y += 70;
             for (int k = 0; k < Theme.Slots; k++)
             {
@@ -431,7 +465,7 @@ namespace Brickmates
 
             TxtS(new Rect(x0, y, 960, 70), "Seasonal event themes", 46, Main, TextAnchor.MiddleLeft, Head);
             y += 75;
-            Txt(new Rect(x0, y, 960, 100), "During each event its theme is open to everyone. Each event has 15 rewards on its points track: the theme (at " + Festival.Goal.ToString("N0") + " points) and 14 cosmetics.", 30, th.dim, TextAnchor.UpperLeft, Body, true);
+            Txt(new Rect(x0, y, 960, 100), "During each event its theme is open to everyone. Each event has 15 rewards on its points track: the theme (at " + Festival.Goal.ToString("N0") + " points) and 14 cosmetics.", 32, th.dim, TextAnchor.UpperLeft, Body, true);
             y += 115;
             if (Btn(new Rect(x0, y, 960, 100), "SEE EVENT REWARDS", 1, 38)) OpenTrack(Festival.Current);
             y += 130;
@@ -489,11 +523,11 @@ namespace Brickmates
             {
                 var er = new Rect(r.xMax - 150, r.yMax - 82, 130, 66);
                 Card(er, A(t.textMe, 0.95f), 33, 5f);
-                Txt(er, "EDIT", 30, TextOn(t.textMe), TextAnchor.MiddleCenter, hf);
+                Txt(er, "EDIT", 32, TextOn(t.textMe), TextAnchor.MiddleCenter, hf);
                 if (Clicked(er)) { OpenEditor(t.slot, t.Clone(), false); return; }
                 sr = new Rect(r.x + 20, r.yMax - 62, r.width - 190, 50);
             }
-            Txt(sr, status, Fit(status, Body, 30, sr.width - 10), locked ? Color.white : t.dim, t.custom ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, Body);
+            Txt(sr, status, Fit(status, Body, 32, sr.width - 10), locked ? Color.white : t.dim, t.custom ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, Body);
             if (Clicked(r))
             {
                 if (locked) OpenTrack(t.fest);
@@ -540,7 +574,7 @@ namespace Brickmates
                 Txt(half2, "PRIVATE", 34, !Save.PublicRooms ? TextOn(Main) : th.dim, TextAnchor.MiddleCenter, Head);
                 if (Clicked(half)) Save.PublicRooms = true;
                 if (Clicked(half2)) Save.PublicRooms = false;
-                Txt(new Rect(bx, y + 115, bw, 90), Save.PublicRooms ? "Public rooms show in everyone's room list." : "Private rooms can only be joined with the code.", 30, A(th.dim, 0.85f), TextAnchor.UpperCenter, Body, true);
+                Txt(new Rect(bx, y + 115, bw, 90), Save.PublicRooms ? "Public rooms show in everyone's room list." : "Private rooms can only be joined with the code.", 32, A(th.dim, 0.85f), TextAnchor.UpperCenter, Body, true);
             }
             else if (onlineStep == 2) Keypad(y, bx, bw);
             else if (onlineStep == 3) RoomList(y, bx, bw);
@@ -574,7 +608,7 @@ namespace Brickmates
                 Card(cr, Panel, 34);
                 Frame(cr, A(Main, 0.4f), 3, 34);
                 TxtS(new Rect(cr.x + 36, cr.y + 22, cr.width - 330, 70), r.name, Fit(r.name, Head, 46, cr.width - 330), Main, TextAnchor.MiddleLeft, Head);
-                Txt(new Rect(cr.x + 36, cr.y + 92, cr.width - 330, 60), (r.title.Length > 0 ? r.title + "  ·  " : "") + "Level " + r.level + " · " + Level.WorldName(r.level), 30, th.dim, TextAnchor.MiddleLeft, Body);
+                Txt(new Rect(cr.x + 36, cr.y + 92, cr.width - 330, 60), (r.title.Length > 0 ? r.title + "  ·  " : "") + "Level " + r.level + " · " + Level.WorldName(r.level), 32, th.dim, TextAnchor.MiddleLeft, Body);
                 if (Btn(new Rect(cr.xMax - 270, cr.y + 35, 240, 110), "JOIN", 0, 44)) { net.Join(r.code); onlineStep = 1; return; }
                 y += 205;
             }
@@ -788,7 +822,7 @@ namespace Brickmates
             var ptc = split ? MainOf(pt) : t.textPartner;
             string ps = PartnerName + " · " + sim.score[partner].ToString("N0");
             TxtS(new Rect(40, ty, 520, 80), ps, Fit(ps, pf, 44, 520), ptc, TextAnchor.MiddleLeft, pf);
-            Txt(new Rect(42, ty + 70, 520, 40), PartnerTitle(), 26, A(pt.dim, 0.9f), TextAnchor.MiddleLeft, Body);
+            Txt(new Rect(42, ty + 70, 520, 40), PartnerTitle(), 32, A(pt.dim, 0.95f), TextAnchor.MiddleLeft, Body);
             string lvl = t.levelWord + " " + sim.level;
             float lx = mode == Mode.Solo ? 570f : 450f;
             Txt(new Rect(lx, ty, VW - 170 - lx, 90), lvl, Fit(lvl, pf, 36, VW - 180 - lx), pt.dim, TextAnchor.MiddleRight, pf);
@@ -812,7 +846,7 @@ namespace Brickmates
             string ms = "You · " + sim.score[me].ToString("N0");
             TxtS(new Rect(40, my, 420, 80), ms, Fit(ms, hf, 44, 420), t.textMe, TextAnchor.MiddleLeft, hf);
             var mt = Cos.Find(Cos.Equipped(Cos.Title));
-            Txt(new Rect(42, my + 70, 420, 40), mt != null ? mt.name : "", 26, A(t.dim, 0.9f), TextAnchor.MiddleLeft, Body);
+            Txt(new Rect(42, my + 70, 420, 40), mt != null ? mt.name : "", 32, A(t.dim, 0.95f), TextAnchor.MiddleLeft, Body);
             var mr = new Rect(470, my + 30, 190, 26);
             Box(mr, t.meterBg, 13);
             float k = sim.Meter;
@@ -863,11 +897,11 @@ namespace Brickmates
             float x = 30f;
             foreach (var s in l)
             {
-                float w = TextW(s, Body, 26) + 40f;
-                var r = new Rect(x, y, w, 52);
+                float w = TextW(s, Body, 30) + 44f;
+                var r = new Rect(x, y, w, 58);
                 Card(r, A(th.hudMe, 0.9f), 26, 4f);
                 Frame(r, A(th.textMe, 0.6f), 2, 26);
-                Txt(r, s, 26, th.textMe, TextAnchor.MiddleCenter, Body);
+                Txt(r, s, 32, th.textMe, TextAnchor.MiddleCenter, Body);
                 x += w + 12f;
                 if (x > VW - 150f) break;
             }

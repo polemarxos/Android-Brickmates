@@ -318,16 +318,15 @@ namespace Brickmates
 
             var items = Cos.OfKind(shopKind);
             float listTop = top + 130f;
-            Vector2? hold = null;
-            if (click.HasValue && click.Value.y < listTop) { hold = click; click = null; }
-            float y = listTop + 10f - scroll;
+            ClipBegin(listTop);
+            float y = 10f - scroll;
             float cw = 470f, chh = 170f, gap = 20f, x0 = (VW - 2 * cw - gap) * 0.5f;
             string equipped = shopKind < Cos.Emote ? Cos.Equipped(shopKind) : null;
             for (int i = 0; i < items.Count; i++)
             {
                 var c = items[i];
                 var r = new Rect(x0 + (i % 2) * (cw + gap), y + (i / 2) * (chh + gap), cw, chh);
-                if (r.yMax < listTop || r.y > VH) continue;
+                if (r.yMax < 0f || r.y > VH - listTop) continue;
                 bool own = c.Owned, eq = c.id == equipped;
                 if (c.fest != Fest.None && !own)
                 {
@@ -340,7 +339,7 @@ namespace Brickmates
                 var tc = eq ? TextOn(Main) : own ? Main : A(th.dim, 0.75f);
                 TxtS(new Rect(r.x + 26, r.y + 18, r.width - 52, 70), c.name, Fit(c.name, Head, 42, r.width - 52), tc, TextAnchor.MiddleLeft, Head);
                 string st = eq ? "EQUIPPED" : own ? (shopKind == Cos.Emote ? "Yours · use it with Hi! online" : "Tap to use") : buyConfirm == c.id ? "Tap again to buy" : c.HowToGet();
-                Txt(new Rect(r.x + 26, r.y + 95, r.width - 52, 54), st, Fit(st, Body, 30, r.width - 52), eq ? TextOn(Main) : th.dim, TextAnchor.MiddleLeft, Body);
+                Txt(new Rect(r.x + 26, r.y + 95, r.width - 52, 54), st, Fit(st, Body, 32, r.width - 52), eq ? TextOn(Main) : th.dim, TextAnchor.MiddleLeft, Body);
                 if (!own && c.price > 0)
                     GUI.DrawTexture(new Rect(r.xMax - 70, r.y + 24, 44, 44), Icon(LifeIcon.Coin), ScaleMode.ScaleToFit, true, 0f, new Color(1f, 0.8f, 0.25f), 0f, 0f);
                 if (Clicked(r))
@@ -362,8 +361,8 @@ namespace Brickmates
                 }
             }
             y += ((items.Count + 1) / 2) * (chh + gap);
-            scrollMax = Mathf.Max(0f, (y + scroll) - (VH - safeBot - 40f));
-            if (hold.HasValue) click = hold;
+            ClipEnd();
+            scrollMax = Mathf.Max(0f, (y + scroll) - (VH - listTop - safeBot - 40f));
         }
 
         // ------------------------------------------------------------------ awards
@@ -383,10 +382,10 @@ namespace Brickmates
                     Card(r, done ? A(Main, 0.92f) : Panel, 28, 6f);
                     var tc = done ? TextOn(Main) : Main;
                     TxtS(new Rect(r.x + 30, r.y + 16, r.width - 260, 64), a.name, Fit(a.name, Head, 42, r.width - 260), tc, TextAnchor.MiddleLeft, Head);
-                    Txt(new Rect(r.x + 30, r.y + 80, r.width - 260, 44), a.text, 30, done ? A(tc, 0.85f) : th.dim, TextAnchor.MiddleLeft, Body);
+                    Txt(new Rect(r.x + 30, r.y + 80, r.width - 260, 44), a.text, 32, done ? A(tc, 0.85f) : th.dim, TextAnchor.MiddleLeft, Body);
                     string reward = "+" + a.gold.ToString("N0") + " gold";
                     foreach (var c in Cos.All) if (c.ach == a.id) { reward += " · " + c.name; break; }
-                    Txt(new Rect(r.xMax - 330, r.y + 16, 300, 64), reward, Fit(reward, Body, 30, 300), done ? tc : th.textPartner, TextAnchor.MiddleRight, Body);
+                    Txt(new Rect(r.xMax - 330, r.y + 16, 300, 64), reward, Fit(reward, Body, 32, 300), done ? tc : th.textPartner, TextAnchor.MiddleRight, Body);
                     long have = System.Math.Min(Achievements.Stat(a.stat), a.need);
                     var bar = new Rect(r.x + 30, r.y + 135, r.width - 60, 18);
                     Box(bar, done ? A(TextOn(Main), 0.25f) : th.meterBg, 9);
@@ -426,7 +425,7 @@ namespace Brickmates
                 var tt = Theme.All[Theme.IndexOf(fs[k])];
                 bool on = fs[k] == f;
                 Card(r, on ? tt.textMe : A(tt.hudMe, 0.9f), 26, on ? 5f : 0f);
-                Txt(r, shortN[k], Fit(shortN[k], Body, 28, tw - 14), on ? TextOn(tt.textMe) : tt.dim, TextAnchor.MiddleCenter, Body);
+                Txt(r, shortN[k], Fit(shortN[k], Body, 32, tw - 14), on ? TextOn(tt.textMe) : tt.dim, TextAnchor.MiddleCenter, Body);
                 if (Clicked(r)) { trackFest = fs[k]; scroll = 0f; }
             }
             y += 105f;
@@ -434,17 +433,16 @@ namespace Brickmates
             int pts = live ? Festival.Points(f) : 0;
             string head = Festival.Name(f) + (live ? " · on now" : " · " + Festival.Dates(f));
             TxtS(new Rect(40, y, VW - 80, 70), head, Fit(head, ef, 48, VW - 80), MainOf(et), TextAnchor.MiddleCenter, ef);
-            Txt(new Rect(40, y + 70, VW - 80, 50), live ? pts.ToString("N0") + " event points · " + Festival.StepsOwned(f) + " / 15 rewards" : Festival.StepsOwned(f) + " / 15 rewards earned · score points while it's on", 30, et.dim);
+            Txt(new Rect(40, y + 70, VW - 80, 50), live ? pts.ToString("N0") + " event points · " + Festival.StepsOwned(f) + " / 15 rewards" : Festival.StepsOwned(f) + " / 15 rewards earned · score points while it's on", 32, et.dim);
             y += 140f;
             float listTop = y;
-            Vector2? hold = null;
-            if (click.HasValue && click.Value.y < listTop) { hold = click; click = null; }
-            y -= scroll;
+            ClipBegin(listTop);
+            y = 10f - scroll;
             for (int i = 0; i < Festival.Track.Length; i++)
             {
                 var r = new Rect(50, y, VW - 100, 140);
                 bool got = Festival.StepOwned(f, i);
-                if (r.yMax > listTop && r.y < VH)
+                if (r.yMax > 0f && r.y < VH - listTop)
                 {
                     bool themeStep = i == Festival.ThemeStep;
                     Card(r, got ? A(et.textMe, 0.95f) : A(et.hudMe, 0.95f), 28, 6f);
@@ -452,26 +450,26 @@ namespace Brickmates
                     var tc = got ? TextOn(et.textMe) : MainOf(et);
                     var nr = new Rect(r.x + 20, r.y + 25, 90, 90);
                     Card(nr, got ? A(TextOn(et.textMe), 0.2f) : et.meterBg, 45, 0f);
-                    Txt(nr, (i + 1).ToString(), 40, tc, TextAnchor.MiddleCenter, ef);
+                    Txt(nr, (i + 1).ToString(), 40, tc, TextAnchor.MiddleCenter, Body);
                     string name; string kind;
                     if (themeStep) { name = et.name + " theme"; kind = "Theme"; }
                     else { var c = Cos.AtTier(f, i); name = c != null ? c.name : "?"; kind = c != null ? Cos.KindNames[c.kind].TrimEnd('s') : ""; }
                     TxtS(new Rect(r.x + 135, r.y + 14, r.width - 420, 70), name, Fit(name, ef, 42, r.width - 420), tc, TextAnchor.MiddleLeft, ef);
-                    Txt(new Rect(r.x + 135, r.y + 80, r.width - 420, 44), kind, 28, got ? A(tc, 0.8f) : et.dim, TextAnchor.MiddleLeft, Body);
+                    Txt(new Rect(r.x + 135, r.y + 80, r.width - 420, 44), kind, 32, got ? A(tc, 0.8f) : et.dim, TextAnchor.MiddleLeft, Body);
                     string right = got ? "EARNED" : Festival.Track[i].ToString("N0") + " pts";
-                    Txt(new Rect(r.xMax - 280, r.y, 250, r.height * 0.6f), right, 32, tc, TextAnchor.MiddleRight, ef);
+                    Txt(new Rect(r.xMax - 300, r.y + 6, 270, r.height * 0.55f), right, 36, tc, TextAnchor.MiddleRight, Body);
                     if (!got && live)
                     {
                         float k = Mathf.Clamp01(pts / (float)Festival.Track[i]);
-                        var bar = new Rect(r.xMax - 280, r.y + 92, 250, 16);
-                        Box(bar, et.meterBg, 8);
+                        var bar = new Rect(r.xMax - 300, r.y + 90, 270, 18);
+                        Box(bar, A(Color.Lerp(et.meterBg, et.textMe, 0.25f), 1f), 9);
                         if (k > 0f) Box(new Rect(bar.x, bar.y, Mathf.Max(16, bar.width * k), bar.height), et.meterFill, 8);
                     }
                 }
                 y += 160f;
             }
-            scrollMax = Mathf.Max(0f, (y + scroll) - (VH - safeBot - 40f));
-            if (hold.HasValue) click = hold;
+            ClipEnd();
+            scrollMax = Mathf.Max(0f, (y + scroll) - (VH - listTop - safeBot - 40f));
             Header("EVENT REWARDS", () => Go(Scr.Title));
         }
     }
