@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Brickmates
 {
     /// <summary>
-    /// Power-up badges: a round coin with a symbol on it (no words), used for falling gifts, the HUD chips
+    /// Power-up badges: a capsule with a symbol on it (no words), used for falling gifts, the HUD chips
     /// and the gift that flies into the HUD when caught. Symbols are drawn in a -1..1 box, y down.
     /// </summary>
     public partial class Game
@@ -135,26 +135,31 @@ namespace Brickmates
             }
         }
 
-        /// <summary>A power-up coin: thickness, cast shadow, glossy face, rim and symbol. r = radius.</summary>
-        void GiftCoin(int type, Vector2 at, float r, float alpha = 1f, float flip = 1f, bool shadow = true)
+        /// <summary>
+        /// A power-up capsule: thickness, cast shadow, glossy face, white rim (hazard stripes on Shrink) and symbol.
+        /// r = half height (the capsule is 1.8 times as wide). squeeze scales the width (for the flying turn).
+        /// </summary>
+        void GiftCoin(int type, Vector2 at, float r, float alpha = 1f, float squeeze = 1f, bool shadow = true)
         {
             var c = GiftCol[Mathf.Clamp(type, 0, GiftCol.Length - 1)];
             bool bad = type == Gift.Shrink;
-            var half = new Vector2(r * Mathf.Abs(flip), r);
-            if (shadow) draw.Shape(at + V(0.14f, -0.2f), half, new Color(0, 0, 0, 0.32f * alpha), Draw.SEllipse, 0f, 0f, 0.12f);
-            draw.Soft(at, half * 2.3f, A(c, 0.35f * alpha, true));
-            // coin edge: a few darker copies below the face
+            float sq = Mathf.Max(0.15f, Mathf.Abs(squeeze));
+            var half = new Vector2(r * 1.8f * sq, r);
+            float rad = Mathf.Min(half.x, half.y);
+            if (shadow) draw.Shape(at + V(0.14f, -0.2f), half, new Color(0, 0, 0, 0.32f * alpha), Draw.SRect, rad, 0f, 0.12f);
+            draw.Soft(at, half * 2.1f, A(c, 0.32f * alpha, true));
+            // thickness: darker copies below the face
             for (int k = 3; k >= 1; k--)
-                draw.Shape(at + V(0f, -0.035f * k), half, A(Mul(c, 0.35f + 0.08f * (3 - k)), alpha, true), Draw.SEllipse);
-            // rim (hazard stripes on the bad one)
-            if (bad) draw.Shape(at, half, A(new Color(0.3f, 0.03f, 0.03f), alpha, true), Draw.SEllipse, 0f, 0f, 0f, Pat.Diag, r * 0.35f, new Color(1f, 0.8f, 0.1f, 1f), Up);
-            else draw.Shape(at, half, A(new Color(0.92f, 0.93f, 0.97f), alpha, true), Draw.SEllipse, 0f, 0f, 0f, Pat.None, 0.3f, default, Up, 1f);
-            draw.Shape(at, half * 0.84f, A(c, alpha, true), Draw.SEllipse, 0f, 0f, 0f, Pat.None, 0.3f, default, Up, 1.2f);
-            if (Mathf.Abs(flip) > 0.35f && alpha > 0.05f)
+                draw.Shape(at + V(0f, -0.03f * k), half, A(Mul(c, 0.35f + 0.08f * (3 - k)), alpha, true), Draw.SRect, rad);
+            // rim
+            if (bad) draw.Shape(at, half, A(new Color(0.3f, 0.03f, 0.03f), alpha, true), Draw.SRect, rad, 0f, 0f, Pat.Diag, r * 0.3f, new Color(1f, 0.8f, 0.1f, 1f), Up);
+            else draw.Shape(at, half, A(new Color(0.92f, 0.93f, 0.97f), alpha, true), Draw.SRect, rad, 0f, 0f, Pat.None, 0.3f, default, Up, 1f);
+            var inner = half - Vector2.one * r * 0.14f;
+            draw.Shape(at, inner, A(c, alpha, true), Draw.SRect, Mathf.Min(inner.x, inner.y), 0f, 0f, Pat.None, 0.3f, default, Up, 1.2f);
+            if (sq > 0.35f && alpha > 0.05f)
             {
-                GiftSymbol(type, at, r * 0.7f * Mathf.Abs(flip), c);
-                // glint
-                draw.Soft(at + V(-r * 0.4f, r * 0.45f), Vector2.one * r * 0.28f, new Color(1f, 1f, 1f, 0.8f * alpha));
+                GiftSymbol(type, at, r * 0.74f * Mathf.Min(1f, sq * 1.4f), c);
+                draw.Soft(at + V(-half.x * 0.55f, r * 0.45f), new Vector2(r * 0.5f, r * 0.22f), new Color(1f, 1f, 1f, 0.6f * alpha));
             }
         }
     }

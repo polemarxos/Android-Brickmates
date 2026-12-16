@@ -736,7 +736,7 @@ namespace Brickmates
             "You and your mate each have a paddle: one at the bottom, one at the top. The bricks are in the middle.",
             "Drag anywhere to move your paddle. Tap to serve when you hold the ball.",
             "You share 3 lives. If the ball gets past either paddle, the team loses one.",
-            "Bricks you break sometimes drop a power-up coin, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, gift magnet, or a nasty shrink (red, with a striped rim). The ones you have show above your bar with a ring of dots for the time left.",
+            "Bricks you break sometimes drop a power-up capsule, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, gift magnet, or a nasty shrink (red, with a striped rim). The ones you have show above your bar, with a bar for the time left.",
             "Lives are always 3. A shield behind your paddle can save one miss, but nothing gives extra lives.",
             "Hit the ball in turns (you, mate, you...) to build the combo: up to x5 points. Fill the meter for a super ball that smashes through bricks.",
             "Tough bricks have little lights, one for each hit they can still take (2, 3 or 4 hits); they crack as you hit them. Grey steel bricks with rivets never break, and you don't need to break them to clear a level.",

@@ -198,8 +198,8 @@ namespace Brickmates
             return new Vector2(w.x, w.y);
         }
 
-        float ChipR => 34f / ppu;
-        Vector2 ChipPos(int i) => GuiToWorld(new Vector2(30f + 40f + i * 90f, VH - barBot - 56f));
+        float ChipR => 24f / ppu;
+        Vector2 ChipPos(int i) => GuiToWorld(new Vector2(30f + 46f + (i % 10) * 102f, VH - barBot - 52f - (i / 10) * 80f));
 
         /// <summary>The power-ups that are on, as small coins over my bar, each with a ring of dots for the time left.</summary>
         void DrawChips()
@@ -213,18 +213,15 @@ namespace Brickmates
                 if (flying) continue;
                 var at = ChipPos(i);
                 float r = ChipR;
-                draw.Circle(at + V(0f, -0.03f), r * 1.32f, new Color(0f, 0f, 0f, 0.45f));
-                const int N = 12;
-                int lit = Mathf.CeilToInt(chipFrac[i] * N - 0.001f);
-                for (int d = 0; d < N; d++)
-                {
-                    float ang = Mathf.PI * 0.5f - d * Mathf.PI * 2f / N;
-                    var dp = at + V(Mathf.Cos(ang), Mathf.Sin(ang)) * r * 1.18f;
-                    draw.Circle(dp, r * 0.09f, d < lit ? Color.Lerp(GiftCol[type], Color.white, 0.55f) : new Color(1f, 1f, 1f, 0.15f));
-                }
                 bool low = chipFrac[i] < 0.25f && chipFrac[i] < 1f;
                 float blink = low ? 0.55f + 0.45f * Mathf.Sin(Time.time * 14f) : 1f;
                 GiftCoin(type, at, r, blink, 1f, false);
+                // time bar under the capsule
+                float bw = r * 1.8f, bh = 5f / ppu;
+                var bc = at + V(0f, -r - 12f / ppu);
+                draw.Shape(bc, new Vector2(bw, bh), new Color(1f, 1f, 1f, 0.15f), Draw.SRect, bh);
+                float fw = bw * chipFrac[i];
+                if (fw > 0.001f) draw.Shape(bc + V(fw - bw, 0f), new Vector2(fw, bh), A(Color.Lerp(GiftCol[type], Color.white, 0.25f), blink, true), Draw.SRect, Mathf.Min(bh, fw));
             }
         }
 
@@ -255,8 +252,8 @@ namespace Brickmates
                 float k = f.t, e = 1f - (1f - k) * (1f - k);
                 var ctrl = (f.from + to) * 0.5f + V(-1.5f, 2.2f);
                 var p = Vector2.Lerp(Vector2.Lerp(f.from, ctrl, e), Vector2.Lerp(ctrl, to, e), e);
-                float r = Mathf.Lerp(0.42f, ChipR, e) * (1f + 0.35f * Mathf.Sin(k * Mathf.PI));
-                GiftCoin(f.type, p, r, 1f, Mathf.Cos(k * Mathf.PI * 4f), true);
+                float r = Mathf.Lerp(0.33f, ChipR, e) * (1f + 0.35f * Mathf.Sin(k * Mathf.PI));
+                GiftCoin(f.type, p, r, 1f, 0.55f + 0.45f * Mathf.Cos(k * Mathf.PI * 4f), true);
             }
         }
 

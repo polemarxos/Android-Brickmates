@@ -89,11 +89,11 @@ namespace Brickmates
             // boss
             if (s.boss && s.bossHp > 0) DrawBoss(s, time);
 
-            // gifts: spinning power-up coins
+            // gifts: power-up capsules
             foreach (var g in s.gifts)
             {
                 float bob = Mathf.Sin(time * 6f + g.p.x) * 0.03f;
-                GiftCoin(g.type, g.p + new Vector2(0f, bob), 0.38f, 1f, 0.92f + 0.08f * Mathf.Cos(time * 4f + g.p.x * 3f), true);
+                GiftCoin(g.type, g.p + new Vector2(0f, bob), 0.33f, 1f, 1f, true);
             }
 
             // paddles
