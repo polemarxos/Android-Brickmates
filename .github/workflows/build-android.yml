@@ -58,11 +58,11 @@ jobs:
           customParameters: -versionName ${{ steps.ver.outputs.name }}
           # one permanent signing key, so every update installs over the previous version.
           # Until the two keystore secrets are added, the build falls back to a debug key.
-          androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'brickmates.keystore' || '' }}
-          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          androidKeyaliasName: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'brickmates' || '' }}
-          androidKeyaliasPass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeystoreName: ${{ (secrets.ANDROID_KEYSTORE_BASE64 || vars.ANDROID_KEYSTORE_BASE64) != '' && 'brickmates.keystore' || '' }}
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || vars.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS || vars.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ (secrets.ANDROID_KEYSTORE_BASE64 || vars.ANDROID_KEYSTORE_BASE64) != '' && 'brickmates' || '' }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYSTORE_PASS || vars.ANDROID_KEYSTORE_PASS }}
           versioning: None
 
       - name: Upload APK
