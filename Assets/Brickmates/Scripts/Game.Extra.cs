@@ -43,7 +43,6 @@ namespace Brickmates
                 Award(Achievements.Check());
                 Award(Achievements.Max("bestscore", sim.Total));
             }
-            if (sim.lives >= 5) Award(Achievements.Max("lives5", 1));
         }
 
         // ------------------------------------------------------------------ the look we swap online

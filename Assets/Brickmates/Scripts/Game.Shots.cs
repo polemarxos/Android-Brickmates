@@ -102,9 +102,22 @@ namespace Brickmates
             shotSplit = false; pth = null;
 
             // cosmetics: rainbow trail, gold paddle, confetti
-            foreach (var id in new[] { "tr_rainbow", "sk_gold", "fx_confetti" }) { Save.Own(id); Cos.Equip(Cos.Find(id)); }
+            foreach (var id in new[] { "tr_rainbow", "sk_gold", "fx_confetti", "bl_disco" }) { Save.Own(id); Cos.Equip(Cos.Find(id)); }
             yield return Play(dir, "cosmetics.jpg", 4, 6);
-            foreach (var id in new[] { "tr_none", "sk_theme", "fx_squares" }) Cos.Equip(Cos.Find(id));
+            foreach (var id in new[] { "ev_xmas_tr2", "ev_xmas_sk1", "ev_xmas_fx1", "ev_xmas_bl2" }) { Save.Own(id); Cos.Equip(Cos.Find(id)); }
+            yield return Play(dir, "cosmetics2.jpg", Theme.IndexOfId("space"), 11);
+            foreach (var id in new[] { "tr_none", "sk_theme", "fx_squares", "bl_theme" }) Cos.Equip(Cos.Find(id));
+
+            // power-ups on: lasers, shield and aim guide on my paddle, magnet on Buddy's, a fireball
+            Save.Theme = 0; th = Theme.Current;
+            StartSolo(8);
+            for (int f = 0; f < 120; f++)
+            {
+                sim.pad[0].laserT = 5f; sim.pad[0].shield = true; sim.pad[0].aimT = 5f; sim.pad[1].magnetT = 5f; sim.fireT = 3f;
+                sim.pad[0].ai = true; sim.god = true;
+                yield return null;
+            }
+            yield return Capture(dir, "powerups.jpg");
 
             Save.Theme = 0;
             screen = Scr.Themes; scroll = 0f;
@@ -139,9 +152,20 @@ namespace Brickmates
             yield return Frames(60);
             yield return Capture(dir, "10.jpg");
 
+            screen = Scr.Style; shopKind = Cos.Ball; scroll = 0f;
+            yield return Frames(30);
+            yield return Capture(dir, "balls.jpg");
+
             screen = Scr.Awards; scroll = 0f;
             yield return Frames(20);
             yield return Capture(dir, "11.jpg");
+
+            Festival.Force = Fest.Christmas;
+            Save.Own("ev_xmas_ti1"); Save.Own("ev_xmas_tr1"); Save.Own("ev_xmas_fx1");
+            OpenTrack(Fest.Christmas);
+            yield return Frames(20);
+            yield return Capture(dir, "track.jpg");
+            Festival.Force = null;
 
             // the title while a seasonal event is on
             Festival.Force = Fest.Christmas;

@@ -208,6 +208,7 @@ namespace Brickmates
                 case Scr.Editor: DrawEditor(); break;
                 case Scr.Style: DrawStyle(); break;
                 case Scr.Awards: DrawAwards(); break;
+                case Scr.Event: DrawTrack(); break;
             }
             if (screen != Scr.Play && toasts.Count > 0) DrawToasts(VH - safeBot - 420f);
             if (noteT > 0f && Event.current.type == EventType.Repaint) noteT -= Time.unscaledDeltaTime;
@@ -332,21 +333,22 @@ namespace Brickmates
             int pts = Festival.Points(f);
             bool owned = Save.EventThemeOwned(f);
             var end = Festival.EndOf(f, System.DateTime.Now);
-            string line = owned ? "The " + et.name + " theme is yours for good."
-                : "Score " + Festival.Goal.ToString("N0") + " points by " + end.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture) + " to keep the " + et.name + " theme.";
+            int steps = Festival.StepsOwned(f);
+            string line = steps + " / 15 rewards: the " + et.name + " theme and 14 cosmetics. Score points by " + end.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture) + ".";
             Txt(new Rect(r.x + 40, r.y + 95, r.width - 80, 90), line, 32, et.dim, TextAnchor.UpperLeft, Body, true);
             var bar = new Rect(r.x + 40, r.y + 200, r.width - 80 - 250, 34);
             Box(bar, et.meterBg, 17);
-            float k = owned ? 1f : Mathf.Clamp01(pts / (float)Festival.Goal);
+            float k = Mathf.Clamp01(pts / (float)Festival.Track[Festival.Track.Length - 1]);
             if (k > 0f)
             {
                 var fr = new Rect(bar.x, bar.y, Mathf.Max(34, bar.width * k), bar.height);
                 Box(fr, et.meterFill, 17);
                 GUI.DrawTexture(new Rect(fr.x, fr.y, fr.width, fr.height * 0.6f), gloss, ScaleMode.StretchToFill, true, 0f, Color.white, 0f, 17);
             }
-            Txt(new Rect(bar.x, bar.y + 40, bar.width, 40), owned ? "Unlocked" : pts.ToString("N0") + " / " + Festival.Goal.ToString("N0"), 28, et.dim, TextAnchor.MiddleLeft);
-            bool inUse = Save.Theme == ti;
-            if (Btn(new Rect(r.xMax - 250, r.y + 185, 210, 100), inUse ? "IN USE" : "USE IT", inUse ? 2 : 0, 36, !inUse)) Save.Theme = ti;
+            int next = -1;
+            for (int i = 0; i < Festival.Track.Length; i++) if (!Festival.StepOwned(f, i)) { next = i; break; }
+            Txt(new Rect(bar.x, bar.y + 40, bar.width, 40), pts.ToString("N0") + " pts" + (next >= 0 ? " · next at " + Festival.Track[next].ToString("N0") : " · all earned!"), 28, et.dim, TextAnchor.MiddleLeft);
+            if (Btn(new Rect(r.xMax - 250, r.y + 185, 210, 100), "REWARDS", 0, 34)) OpenTrack(f);
         }
 
         // ------------------------------------------------------------------ levels
@@ -429,8 +431,10 @@ namespace Brickmates
 
             TxtS(new Rect(x0, y, 960, 70), "Seasonal event themes", 46, Main, TextAnchor.MiddleLeft, Head);
             y += 75;
-            Txt(new Rect(x0, y, 960, 100), "During each event its theme is open to everyone. Score " + Festival.Goal.ToString("N0") + " points while it's on to keep it for good. Events come back every year.", 30, th.dim, TextAnchor.UpperLeft, Body, true);
-            y += 120;
+            Txt(new Rect(x0, y, 960, 100), "During each event its theme is open to everyone. Each event has 15 rewards on its points track: the theme (at " + Festival.Goal.ToString("N0") + " points) and 14 cosmetics.", 30, th.dim, TextAnchor.UpperLeft, Body, true);
+            y += 115;
+            if (Btn(new Rect(x0, y, 960, 100), "SEE EVENT REWARDS", 1, 38)) OpenTrack(Festival.Current);
+            y += 130;
             count = 0;
             for (int i = 0; i < Theme.All.Length; i++)
             {
@@ -492,7 +496,7 @@ namespace Brickmates
             Txt(sr, status, Fit(status, Body, 30, sr.width - 10), locked ? Color.white : t.dim, t.custom ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, Body);
             if (Clicked(r))
             {
-                if (locked) Note(t.name + ": comes back " + Festival.Dates(t.fest) + ".");
+                if (locked) OpenTrack(t.fest);
                 else Save.Theme = i;
             }
         }
@@ -689,10 +693,12 @@ namespace Brickmates
             "You and your mate each have a paddle: one at the bottom, one at the top. The bricks are in the middle.",
             "Drag anywhere to move your paddle. Tap to serve when you hold the ball.",
             "You share 3 lives. If the ball gets past either paddle, the team loses one.",
-            "Bricks you break sometimes drop a gift, and it flies to your MATE: wide paddle, sticky paddle, slow ball, multi ball or an extra life.",
+            "Bricks you break sometimes drop a power-up, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, gift magnet, or a nasty shrink.",
+            "Lives are always 3. A shield behind your paddle can save one miss, but nothing gives extra lives.",
             "Hit the ball in turns (you, mate, you...) to build the combo: up to x5 points. Fill the meter for a super ball that smashes through bricks.",
             "Twin bricks are linked by a line: hit both within 1.5 seconds. Double-ringed bricks take two hits; grey steel never breaks.",
             "Every 10th level has a boss. Online, your half of the field shows your theme and your mate's half shows theirs.",
+            "Seasonal events (Christmas, Chinese New Year, Valentine's, Easter, Summer, Halloween) each have 15 rewards on a points track: the event theme and 14 cosmetics.",
             "Earn gold by clearing levels and scoring points, and from awards. Spend it in STYLE on ball trails, break effects, paddles and emotes.",
         };
 
@@ -826,6 +832,7 @@ namespace Brickmates
                 GUI.DrawTexture(lr, ic, ScaleMode.ScaleToFit, true, 0f, t.lifeCol, 0f, 0f);
             }
 
+            PowerChips(by0 - 70f);
             DrawToasts(VH * 0.5f + 150f);
 
             if (emoteMenu) EmoteMenu();
@@ -835,6 +842,35 @@ namespace Brickmates
             else if (sim.cleared) PanelCleared();
             else if (sim.over) PanelOver();
             else if (mode == Mode.Guest && snapPaused) PanelMsg(PartnerName + " paused the game", null);
+        }
+
+        /// <summary>Small chips over my bar for the power-ups that are on.</summary>
+        void PowerChips(float y)
+        {
+            var p = sim.pad[me];
+            var l = new List<string>();
+            if (p.laserT > 0f) l.Add(mode == Mode.Guest ? "LASER" : "LASER " + Mathf.CeilToInt(p.laserT));
+            if (p.shield) l.Add("SHIELD");
+            if (p.aimT > 0f) l.Add("AIM");
+            if (p.magnetT > 0f) l.Add("MAGNET");
+            if (p.shrinkT > 0f) l.Add("SHRINK");
+            if (p.wideT > 0f) l.Add("WIDE");
+            if (p.sticky > 0) l.Add("STICKY " + p.sticky);
+            if (sim.fireT > 0f) l.Add("FIREBALL");
+            if (sim.bombs > 0) l.Add("BOMB");
+            if (sim.doubleT > 0f) l.Add("x2 POINTS");
+            if (sim.slowT > 0f) l.Add("SLOW");
+            float x = 30f;
+            foreach (var s in l)
+            {
+                float w = TextW(s, Body, 26) + 40f;
+                var r = new Rect(x, y, w, 52);
+                Card(r, A(th.hudMe, 0.9f), 26, 4f);
+                Frame(r, A(th.textMe, 0.6f), 2, 26);
+                Txt(r, s, 26, th.textMe, TextAnchor.MiddleCenter, Body);
+                x += w + 12f;
+                if (x > VW - 150f) break;
+            }
         }
 
         void EmoteMenu()

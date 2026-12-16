@@ -8,8 +8,29 @@ namespace Brickmates
         public static bool Sound { get => PlayerPrefs.GetInt("sound", 1) == 1; set => PlayerPrefs.SetInt("sound", value ? 1 : 0); }
         public static bool Vibrate { get => PlayerPrefs.GetInt("vibrate", 1) == 1; set => PlayerPrefs.SetInt("vibrate", value ? 1 : 0); }
 
-        /// <summary>The theme in use (index into Themes.All).</summary>
-        public static int Theme { get => PlayerPrefs.GetInt("theme", 0); set => PlayerPrefs.SetInt("theme", value); }
+        /// <summary>The theme in use, as an index for Theme.Get (stored by id, so new themes never shift it).</summary>
+        public static int Theme
+        {
+            get
+            {
+                string id = PlayerPrefs.GetString("themeid", "");
+                if (id.Length == 0 && PlayerPrefs.HasKey("theme"))
+                {
+                    // 0.1/0.2 saved an index: 13 built-in themes, then the 5 slots
+                    string[] old = { "neon", "pastel", "pixel", "notebook", "ocean", "candy", "lava", "christmas", "easter", "valentine", "halloween", "lunar", "summer" };
+                    int i = PlayerPrefs.GetInt("theme", 0);
+                    id = i >= 0 && i < old.Length ? old[i] : "custom" + (i - old.Length);
+                    PlayerPrefs.SetString("themeid", id);
+                }
+                int k = Brickmates.Theme.IndexOfId(id);
+                return k < 0 ? 0 : k;
+            }
+            set
+            {
+                var t = Brickmates.Theme.Get(value);
+                if (t != null) PlayerPrefs.SetString("themeid", t.id);
+            }
+        }
 
         /// <summary>Highest level you can play (1–50).</summary>
         public static int MaxLevel { get => Mathf.Clamp(PlayerPrefs.GetInt("maxlevel", 1), 1, Level.Count); set => PlayerPrefs.SetInt("maxlevel", Mathf.Clamp(value, 1, Level.Count)); }

@@ -119,6 +119,8 @@ namespace Brickmates
                 DrawPaddle(t, s.pad[i], i, mine || split, skin, time);
             }
 
+            PowerUps(s, viewer, time);
+
             // particles
             DrawParticles();
 
@@ -129,14 +131,22 @@ namespace Brickmates
                 var t = ThemeAt(b.p.y);
                 string trail = b.owner < 0 ? "tr_none" : b.owner == viewer ? Cos.Equipped(Cos.Trail) : (mode == Mode.Solo && screen == Scr.Play ? BuddyCos[0] : split ? Pc(0) : "tr_none");
                 if (screen != Scr.Play && b.owner == 0) trail = Cos.Equipped(Cos.Trail);
+                if (s.fireT > 0f) trail = "tr_flames";
                 DrawTrail(b, trail, t, time);
+                if (s.fireT > 0f) draw.Soft(b.p, Vector2.one * (0.8f + 0.1f * Mathf.Sin(time * 25f)), new Color(1f, 0.45f, 0.1f, 0.75f));
                 if (b.super > 0f)
                 {
                     float pulse = 1f + 0.15f * Mathf.Sin(time * 18f);
                     draw.Soft(b.p, Vector2.one * 0.75f * pulse, A(t.meterFill, 0.7f, true));
                 }
                 draw.Shape(b.p + V(0.05f, -0.08f), Vector2.one * 0.2f, A(Black, 0.22f, true), Draw.SRect, 0.2f, 0f, 0.06f);
-                DrawBall(t, b.p, time);
+                DrawBall(t, b.p, time, viewer, b.owner < 0 ? (b.held ? b.holder : -1) : b.owner);
+                if (s.bombs > 0 && !b.held)
+                {
+                    draw.Shape(b.p, Vector2.one * 0.26f, new Color(0, 0, 0, 0), Draw.SRect, 0.26f, 0.05f, 0f, Pat.None, 0.3f, new Color(0.15f, 0.12f, 0.12f));
+                    var sp = b.p + V(0.12f, 0.2f);
+                    draw.Soft(sp, Vector2.one * (0.18f + 0.06f * Mathf.Sin(time * 40f)), new Color(1f, 0.8f, 0.3f, 0.9f));
+                }
                 // aim hint while you hold the ball
                 if (b.held && screen == Scr.Play && b.holder == viewer)
                 {
@@ -147,7 +157,66 @@ namespace Brickmates
             }
         }
 
-        string Pc(int k) => pcos != null && k < pcos.Length ? pcos[k] : BuddyCos[k];
+        /// <summary>Shields, laser cannons and shots, aim guide, magnet.</summary>
+        void PowerUps(Sim s, int viewer, float time)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var p = s.pad[i];
+                float sd = Sim.PadSide(i);
+                var t = ThemeAt(sd);
+                var c = Color.Lerp(t.textMe, Color.white, 0.3f);
+                if (p.shield)
+                {
+                    float a = 0.65f + 0.25f * Mathf.Sin(time * 6f);
+                    var sy = new Vector2(0f, sd * Sim.ShieldY);
+                    draw.Soft(sy, new Vector2(Sim.HalfW * 1.1f, 0.35f), A(c, 0.35f * a, true));
+                    draw.Shape(sy, new Vector2(Sim.HalfW, 0.035f), A(c, a, true), Draw.SRect, 0.035f, 0f, 0.3f);
+                }
+                if (p.laserT > 0f)
+                {
+                    float py = sd * (Sim.PadY - Sim.PadThick - 0.1f);
+                    for (int e = -1; e <= 1; e += 2)
+                        draw.Shape(new Vector2(p.x + e * p.Half * 0.8f, py), new Vector2(0.06f, 0.14f), new Color(0.85f, 0.88f, 0.95f), Draw.SRect, 0.04f, 0.02f, 0.15f, Pat.None, 0.3f, A(c, 1f, true), Up, 1f);
+                }
+                if (p.magnetT > 0f)
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float ph = Mathf.Repeat(time * 1.5f + k / 3f, 1f);
+                        float r = 0.3f + ph * 1.2f;
+                        draw.Shape(new Vector2(p.x, sd * (Sim.PadY - 0.2f)), new Vector2(r, r * 0.5f), new Color(0, 0, 0, 0), Draw.SEllipse, 0f, 0.025f, 0f, Pat.None, 0.3f, A(c, 0.6f * (1f - ph), true));
+                    }
+                }
+                // aim guide: only for your own paddle, on your own screen
+                if (p.aimT > 0f && i == viewer)
+                    foreach (var b in s.balls)
+                    {
+                        if (b.held || Mathf.Sign(b.v.y) != Mathf.Sign(sd) || b.v.sqrMagnitude < 0.01f) continue;
+                        var q = b.p; var v = b.v.normalized;
+                        float face = sd * (Sim.PadY - Sim.PadThick - Sim.BallR);
+                        float w = Sim.HalfW - Sim.BallR, step = 0.35f;
+                        for (int n = 0; n < 90; n++)
+                        {
+                            q += v * step;
+                            if (q.x < -w) { q.x = -2f * w - q.x; v.x = -v.x; }
+                            if (q.x > w) { q.x = 2f * w - q.x; v.x = -v.x; }
+                            if ((sd < 0 && q.y <= face) || (sd > 0 && q.y >= face)) break;
+                            if (n % 2 == 0) draw.Circle(q, 0.045f, A(c, 0.55f, true));
+                        }
+                        draw.Shape(new Vector2(q.x, face), Vector2.one * 0.22f, new Color(0, 0, 0, 0), Draw.SRect, 0.22f, 0.04f, 0.2f, Pat.None, 0.3f, A(c, 0.9f, true));
+                    }
+            }
+            foreach (var sh in s.shots)
+            {
+                var t = ThemeAt(Sim.PadSide(sh.owner));
+                var c = Color.Lerp(t.textMe, Color.white, 0.5f);
+                draw.Soft(sh.p, new Vector2(0.18f, 0.4f), A(c, 0.5f, true));
+                draw.Shape(sh.p, new Vector2(0.035f, 0.2f), Color.white, Draw.SRect, 0.035f, 0f, 0.15f);
+            }
+        }
+
+        string Pc(int k) => pcos != null && k < pcos.Length ? pcos[k] : k < BuddyCos.Length ? BuddyCos[k] : "bl_theme";
 
         // ------------------------------------------------------------------ background
         /// <summary>Gradient from the centre (bg) to the far end (bg2). side: 0 both ends, -1 my end only, 1 the other end.</summary>
@@ -540,6 +609,146 @@ namespace Brickmates
                         }
                     }
                     break;
+
+                case Deco.Petals:
+                    // cherry branches at the ends, petals drifting across
+                    foreach (float e in ends)
+                        for (int sd = -1; sd <= 1; sd += 2)
+                        {
+                            var root = V(sd * (hvw + 0.2f), e * (far - 0.6f));
+                            var tip = V(sd * (hvw - 3.2f), e * (far - 1.9f));
+                            draw.Line(root, tip, 0.12f, t.decoCol2);
+                            draw.Line(Vector2.Lerp(root, tip, 0.5f), Vector2.Lerp(root, tip, 0.5f) + V(-sd * 0.4f, -e * 0.9f), 0.07f, t.decoCol2);
+                            for (int k = 0; k < 9; k++)
+                            {
+                                var bp = Vector2.Lerp(root, tip, k / 8f) + V(Mathf.Sin(k * 2.3f) * 0.35f, Mathf.Cos(k * 1.7f) * 0.3f);
+                                draw.Soft(bp, Vector2.one * 0.45f, A(t.decoCol, 0.45f, true));
+                                draw.Circle(bp, 0.13f, Color.Lerp(t.decoCol, Color.white, (k % 3) * 0.25f));
+                            }
+                        }
+                    for (int i = 0; i < 26; i++)
+                    {
+                        float x = Mathf.Repeat(Mathf.Sin(i * 17.3f) * hvw + time * (0.3f + i % 3 * 0.12f), hvw * 2f) - hvw;
+                        float y = far - Mathf.Repeat(i * 1.13f + time * (0.25f + (i % 4) * 0.07f), 2f * far);
+                        if (y < yMin || y > yMax) continue;
+                        draw.Shape(V(x, y), new Vector2(0.09f, 0.055f), A(Color.Lerp(t.decoCol, Color.white, (i % 3) * 0.3f), 0.85f, true), Draw.SEllipse, rot: time * 80f + i * 40f);
+                    }
+                    break;
+
+                case Deco.Space:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float x = Mathf.Sin(i * 3.7f) * hvw * 0.8f, y = Mathf.Sin(i * 5.1f + 1f) * far * 0.9f;
+                        if (y < yMin || y > yMax) continue;
+                        draw.Soft(V(x, y), new Vector2(3.2f, 2f), A(i % 2 == 0 ? t.decoCol : t.decoCol2, 0.13f, true), i * 30f);
+                    }
+                    for (int i = 0; i < 80; i++)
+                    {
+                        float x = Mathf.Sin(i * 91.7f) * hvw, y = Mathf.Sin(i * 37.3f + 1f) * far;
+                        if (y < yMin || y > yMax) continue;
+                        float tw = 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(time * (0.6f + i % 5 * 0.25f) + i));
+                        draw.Circle(V(x, y), 0.02f + (i % 7 == 0 ? 0.025f : 0f), new Color(1f, 1f, 1f, tw));
+                    }
+                    foreach (float e in ends)
+                    {
+                        // a ringed planet and a small moon
+                        var pc = V(-2.4f, e * (far - 2.6f));
+                        draw.Soft(pc, Vector2.one * 2f, A(t.decoCol, 0.25f, true));
+                        draw.Shape(pc, Vector2.one * 0.95f, H2("6A4FC8"), Draw.SRect, 0.95f, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                        draw.Shape(pc, new Vector2(1.6f, 0.28f), new Color(0, 0, 0, 0), Draw.SEllipse, 0f, 0.07f, 0f, Pat.None, 0.3f, A(t.decoCol2, 0.8f, true), Up + e * 12f);
+                        draw.Shape(V(3.1f, e * (far - 1.6f)), Vector2.one * 0.32f, H2("C9C6D8"), Draw.SRect, 0.32f, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    }
+                    break;
+
+                case Deco.Jungle:
+                    foreach (float e in ends)
+                    {
+                        // hanging vines with leaves
+                        for (int i = 0; i < 7; i++)
+                        {
+                            float x = -hvw + 0.4f + i * (hvw * 2f / 6.5f);
+                            float len = 1.6f + (i * 37 % 5) * 0.4f;
+                            float sway = Mathf.Sin(time * 0.9f + i) * 0.15f;
+                            var top = V(x, e * (far + 0.3f)); var bot = V(x + sway, e * (far + 0.3f - len));
+                            draw.Line(top, bot, 0.05f, Mul(t.decoCol, 0.8f));
+                            for (int k = 1; k < 5; k++)
+                            {
+                                var lp = Vector2.Lerp(top, bot, k / 5f);
+                                draw.Shape(lp + V((k % 2 == 0 ? 0.13f : -0.13f), 0f), new Vector2(0.16f, 0.07f), Color.Lerp(t.decoCol, t.decoCol2, (k % 3) * 0.3f), Draw.SEllipse, rot: Up + (k % 2 == 0 ? 30f : -30f));
+                            }
+                        }
+                        // carved stones at the edge
+                        for (int i = 0; i < 6; i++)
+                            draw.Shape(V(-hvw + 0.7f + i * (hvw * 2f / 5.5f), e * (far - 0.15f)), new Vector2(0.62f, 0.32f), H2("33402A"), Draw.SRect, 0.06f, 0f, 0f, Pat.Bevel, 0.07f, default, Up);
+                    }
+                    for (int i = 0; i < 16; i++)
+                    {
+                        float x = Mathf.Sin(i * 5.7f + time * 0.3f) * hvw * 0.9f, y = Mathf.Sin(i * 2.9f + time * 0.2f) * far * 0.8f;
+                        if (y < yMin || y > yMax) continue;
+                        float tw = Mathf.Abs(Mathf.Sin(time * 2.5f + i * 1.3f));
+                        draw.Soft(V(x, y), Vector2.one * 0.3f, A(t.decoCol2, 0.5f * tw, true));
+                        draw.Circle(V(x, y), 0.03f, A(t.decoCol2, tw, true));
+                    }
+                    break;
+
+                case Deco.Aurora:
+                    foreach (float e in ends)
+                    {
+                        for (int i = 0; i < 7; i++)
+                        {
+                            float x = -hvw + i * (hvw * 2f / 6f);
+                            float y = e * (far - 2.4f + Mathf.Sin(time * 0.6f + i * 0.9f) * 0.5f);
+                            draw.Soft(V(x, y), new Vector2(1.2f, 2.2f), A(i % 2 == 0 ? t.decoCol : t.decoCol2, 0.22f, true), Up + Mathf.Sin(time * 0.5f + i) * 15f);
+                        }
+                        // ice crystals at the edge
+                        for (int i = 0; i < 9; i++)
+                        {
+                            float x = -hvw + 0.3f + i * (hvw * 2f / 8.5f), hgt = 0.35f + (i * 7 % 4) * 0.18f;
+                            draw.Shape(V(x, e * (far - hgt)), new Vector2(0.24f, hgt), A(Color.Lerp(Color.white, H2("9CD6F5"), (i % 3) * 0.35f), 0.9f, true), Draw.STri, 0f, 0f, 0.1f, rot: e > 0 ? (flipView ? 0f : 180f) : Up);
+                        }
+                    }
+                    for (int i = 0; i < 20; i++)
+                    {
+                        float x = Mathf.Sin(i * 23.3f) * hvw, y = far - Mathf.Repeat(i * 1.7f + time * 0.2f, 2f * far);
+                        if (y < yMin || y > yMax) continue;
+                        draw.Shape(V(x, y), Vector2.one * 0.06f, new Color(1, 1, 1, 0.8f), Draw.SStar, rot: time * 60f + i * 30f);
+                    }
+                    break;
+
+                case Deco.Leaves:
+                    for (int i = 0; i < 26; i++)
+                    {
+                        float x = Mathf.Sin(i * 51.7f) * hvw + Mathf.Sin(time * 0.8f + i) * 0.6f;
+                        float y = far - Mathf.Repeat(i * 1.31f + time * (0.3f + (i % 4) * 0.08f), 2f * far);
+                        if (y < yMin || y > yMax) continue;
+                        var lc = t.rows[i % t.rows.Length];
+                        var lp = V(x, y);
+                        draw.Shape(lp, new Vector2(0.16f, 0.08f), A(lc, 0.85f, true), Draw.SEllipse, rot: time * 70f * (i % 2 == 0 ? 1 : -1) + i * 33f);
+                        draw.Line(lp - new Vector2(0.1f, 0f), lp + new Vector2(0.1f, 0f), 0.012f, A(t.decoCol2, 0.6f, true));
+                    }
+                    foreach (float e in ends)
+                        for (int i = 0; i < 12; i++)
+                        {
+                            float x = -hvw + 0.2f + i * (hvw * 2f / 11.5f);
+                            draw.Shape(V(x, e * (far - 0.1f)), new Vector2(0.45f, 0.3f), A(t.rows[i % t.rows.Length], 0.9f, true), Draw.SEllipse, 0f, 0f, 0f, Pat.None, 0.3f, default, Up, 0.6f);
+                        }
+                    break;
+
+                case Deco.Toy:
+                    for (float y = -far; y < far; y += 0.9f)
+                    {
+                        if (y < yMin || y > yMax) continue;
+                        for (float x = -hvw; x < hvw; x += 0.9f)
+                            draw.Shape(V(x, y), Vector2.one * 0.24f, A(Color.white, 0.25f, true), Draw.SRect, 0.24f, 0.03f, 0f, Pat.None, 0.3f, A(t.decoCol, 1f, true));
+                    }
+                    // a few stray toy blocks at the ends
+                    foreach (float e in ends)
+                        for (int i = 0; i < 4; i++)
+                        {
+                            var bc = V(-3.3f + i * 2.2f, e * (far - 0.9f - (i % 2) * 0.5f));
+                            draw.Shape(bc, new Vector2(0.5f, 0.3f), t.rows[(i * 2 + 1) % t.rows.Length], Draw.SRect, 0.05f, 0f, 0f, Pat.Studs, 0.3f, A(Color.white, 0.35f, true), Up + (i - 1.5f) * 8f, 1f);
+                        }
+                    break;
             }
             flipView = keep;
         }
@@ -664,22 +873,23 @@ namespace Brickmates
             draw.Soft(center, new Vector2(p.Half + 0.8f, 0.6f), A(skin == "sk_theme" ? col : Color.white, 0.18f, true));
             draw.Shape(center + V(0.06f, -0.1f), half, A(Black, L(t.bg) > 0.5f ? 0.18f : 0.38f, true), Draw.SRect, t.padRadius * ph, 0f, 0.1f, rot: rot);
             float r = ph;
-            switch (skin)
+            var sk = Cos.Find(skin);
+            var ss = sk != null ? (SkinStyle)sk.style : SkinStyle.Theme;
+            if (p.shrinkT > 0f) draw.Soft(center, new Vector2(p.Half + 0.3f, 0.4f), new Color(1f, 0.2f, 0.2f, 0.35f + 0.2f * Mathf.Sin(time * 12f)));
+            switch (ss)
             {
-                case "sk_zebra": draw.Shape(center, half, Color.white, Draw.SRect, r, 0f, 0f, Pat.VStripes, 0.22f, H2("15151A"), rot, 0.8f); break;
-                case "sk_candy": draw.Shape(center, half, Color.white, Draw.SRect, r, 0f, 0f, Pat.Diag, 0.32f, H2("E53935"), rot, 0.8f); break;
-                case "sk_ice": draw.Shape(center, half, H2("BFEFFF"), Draw.SRect, r, 0.035f, 0.35f, Pat.None, 0.3f, Color.white, rot, 1f); break;
-                case "sk_chrome": draw.Shape(center, half, H2("C9CED6"), Draw.SRect, r, 0.025f, 0f, Pat.Bevel, 0.06f, H2("7D848F"), rot, 1f); break;
-                case "sk_gold": draw.Shape(center, half, H2("F2C14E"), Draw.SRect, r, 0.025f, 0.28f, Pat.Bevel, 0.06f, H2("B8860B"), rot, 1f); break;
-                case "sk_galaxy":
-                    draw.Shape(center, half, H2("1B1340"), Draw.SRect, r, 0.035f, 0.3f, Pat.None, 0.3f, H2("B49CFF"), rot, 0.7f);
+                case SkinStyle.Shape:
+                    draw.Shape(center, half, sk.c1, Draw.SRect, r, sk.border, sk.glow, sk.pat, sk.scale, sk.c2, rot, 1f);
+                    break;
+                case SkinStyle.Galaxy:
+                    draw.Shape(center, half, sk.c1, Draw.SRect, r, sk.border, sk.glow, Pat.None, 0.3f, sk.c2, rot, 0.7f);
                     for (int k = 0; k < 6; k++)
                     {
                         float x = Mathf.Repeat(k * 0.37f + time * 0.15f, 1f) * 2f - 1f;
                         draw.Circle(center + new Vector2(x * p.Half * 0.85f, Mathf.Sin(k * 3.3f) * ph * 0.4f), 0.025f, new Color(1, 1, 1, 0.9f));
                     }
                     break;
-                case "sk_rainbow":
+                case SkinStyle.Rainbow:
                 {
                     string[] rc = { "FF4F4F", "FF9F45", "FFD84A", "4CCB8F", "3FA9F5", "B07CF0" };
                     draw.Shape(center, half, Color.white, Draw.SRect, r, 0f, 0.25f);
@@ -702,10 +912,13 @@ namespace Brickmates
         }
 
         // ------------------------------------------------------------------ balls and trails
-        void DrawBall(Theme t, Vector2 p, float time)
+        void DrawBall(Theme t, Vector2 p, float time, int viewer, int owner)
         {
             float r = 0.2f;
             var h = new Vector2(r, r);
+            string id = screen != Scr.Play || owner == viewer || (owner < 0 && !split) ? Cos.Equipped(Cos.Ball) : split ? Pc(4) : "bl_theme";
+            var sk = Cos.Find(id);
+            if (sk != null && sk.style != (int)BallSkin.Theme) { DrawBallSkin(sk, p, time); return; }
             switch (t.ball)
             {
                 case BallStyle.Glow:
@@ -764,30 +977,102 @@ namespace Brickmates
             }
         }
 
+        void DrawBallSkin(Cos c, Vector2 p, float time)
+        {
+            float r = 0.2f;
+            var h = new Vector2(r, r);
+            switch ((BallSkin)c.style)
+            {
+                case BallSkin.Sphere:
+                    if (c.glow > 0f) draw.Soft(p, Vector2.one * (0.4f + c.glow), A(c.c2, 0.6f, true));
+                    draw.Shape(p, h, c.c1, Draw.SRect, r, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    break;
+                case BallSkin.Beach:
+                    draw.Shape(p, h * 1.1f, c.c1, Draw.SRect, r * 1.1f, 0.02f, 0f, Pat.Beach, 0.3f, c.c2, Up + time * 200f);
+                    draw.Circle(p + V(-0.07f, 0.08f), 0.05f, new Color(1, 1, 1, 0.7f));
+                    break;
+                case BallSkin.Coin:
+                    draw.Soft(p, Vector2.one * 0.5f, A(c.c1, 0.4f, true));
+                    draw.Shape(p, h * 1.1f, c.c1, Draw.SRect, r * 1.1f, 0.035f, 0f, Pat.Sphere, 0.3f, Mul(c.c1, 0.75f), Up);
+                    draw.Rect(p, new Vector2(0.05f, 0.05f), c.c2, 0f);
+                    break;
+                case BallSkin.Eight:
+                    draw.Shape(p, h, c.c1, Draw.SRect, r, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    draw.Circle(p + V(0.03f, 0.04f), 0.09f, c.c2);
+                    draw.Shape(p + V(0.03f, 0.04f), new Vector2(0.03f, 0.045f), c.c1, Draw.SEllipse);
+                    break;
+                case BallSkin.Heart:
+                    draw.Shape(p, h * 1.15f, c.c1, Draw.SHeart, 0f, 0f, 0.15f, Pat.None, 0.3f, default, Up, 1f);
+                    break;
+                case BallSkin.Egg:
+                    draw.Shape(p, new Vector2(r * 0.85f, r * 1.1f), c.c1, Draw.SEgg, 0f, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    break;
+                case BallSkin.Eye:
+                {
+                    draw.Shape(p, h, c.c1, Draw.SRect, r, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    var look = V(Mathf.Sin(time * 1.7f) * 0.04f, Mathf.Cos(time * 1.3f) * 0.04f);
+                    draw.Circle(p + look, 0.09f, c.c2);
+                    draw.Circle(p + look, 0.045f, new Color(0.05f, 0.05f, 0.08f));
+                    draw.Circle(p + look + V(-0.025f, 0.03f), 0.018f, Color.white);
+                    break;
+                }
+                case BallSkin.Lined:
+                    draw.Shape(p, h, c.c1, Draw.SRect, r, 0f, 0f, c.pat, 0.12f, c.c2, Up + (c.pat == Pat.Ribbon ? 30f : 0f), 1f);
+                    break;
+                case BallSkin.Star:
+                    draw.Soft(p, Vector2.one * 0.45f, A(c.c1, 0.5f, true));
+                    draw.Shape(p, h * 1.3f, c.c1, Draw.SStar, 0f, 0f, 0.1f, Pat.None, 0.3f, default, time * 120f, 1f);
+                    break;
+                case BallSkin.Disco:
+                    draw.Shape(p, h, c.c1, Draw.SRect, r, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float a = k * 1.047f + time * 2f, tw = Mathf.Abs(Mathf.Sin(time * 6f + k * 1.7f));
+                        var q = p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.11f;
+                        draw.Rect(q, Vector2.one * 0.025f, A(c.c2, tw, true), 0f);
+                        if (tw > 0.9f) draw.Shape(q, Vector2.one * 0.09f, A(Color.white, (tw - 0.9f) * 9f, true), Draw.SStar);
+                    }
+                    break;
+                default:
+                    draw.Circle(p, r, c.c1);
+                    break;
+            }
+        }
+
         void DrawTrail(Ball b, string trail, Theme t, float time)
         {
+            var cs = Cos.Find(trail);
+            if (cs == null || cs.style == (int)TrailStyle.None) return;
             if (!trails.TryGetValue(b, out var l) || l.Count < 2) return;
+            var c1 = cs.c1.a > 0f ? cs.c1 : (t.ballCol == Color.white ? t.textMe : t.ballCol);
+            var c2 = cs.c2.a > 0f ? cs.c2 : c1;
             int n = l.Count;
             for (int i = 0; i < n - 1; i++)
             {
                 float k = (i + 1f) / n;                // 0 old .. 1 new
                 var p = l[i];
-                switch (trail)
+                var ci = i % 2 == 0 ? c1 : c2;
+                switch ((TrailStyle)cs.style)
                 {
-                    case "tr_comet": draw.Circle(p, 0.19f * k, A(t.ballCol == Color.white ? t.textMe : t.ballCol, 0.55f * k, true)); break;
-                    case "tr_bubbles": if (i % 3 == 0) draw.Shape(p + new Vector2(Mathf.Sin(i * 2.1f) * 0.12f, 0f), Vector2.one * 0.09f * (0.5f + k), new Color(1, 1, 1, 0.05f), Draw.SRect, 0.09f, 0.02f, 0f, Pat.None, 0.3f, new Color(1, 1, 1, 0.7f * k)); break;
-                    case "tr_pixels": if (i % 2 == 0) draw.Rect(p, Vector2.one * 0.08f * k + Vector2.one * 0.02f, A(t.RowColour(i, 0), 0.9f * k, true), 0f); break;
-                    case "tr_sparkle": if (i % 2 == 0) draw.Shape(p + new Vector2(Mathf.Sin(i * 7.7f + time * 9f), Mathf.Cos(i * 5.3f)) * 0.1f, Vector2.one * 0.1f * k, A(i % 4 == 0 ? new Color(1f, 0.95f, 0.6f) : Color.white, k, true), Draw.SStar, rot: time * 200f); break;
-                    case "tr_stars": if (i % 3 == 0) draw.Shape(p, Vector2.one * 0.16f * k, A(new Color(1f, 0.85f, 0.25f), k, true), Draw.SStar, 0f, 0f, 0.1f, rot: i * 30f); break;
-                    case "tr_hearts": if (i % 3 == 0) draw.Shape(p, Vector2.one * 0.14f * k, A(new Color(1f, 0.35f, 0.5f), k, true), Draw.SHeart, rot: Up); break;
-                    case "tr_flames":
+                    case TrailStyle.Comet: draw.Circle(p, 0.19f * k, A(c1, 0.55f * k, true)); break;
+                    case TrailStyle.Bubbles: if (i % 3 == 0) draw.Shape(p + new Vector2(Mathf.Sin(i * 2.1f) * 0.12f, 0f), Vector2.one * 0.09f * (0.5f + k), new Color(1, 1, 1, 0.05f), Draw.SRect, 0.09f, 0.02f, 0f, Pat.None, 0.3f, A(c1, 0.7f * k, true)); break;
+                    case TrailStyle.Pixels: if (i % 2 == 0) draw.Rect(p, Vector2.one * 0.08f * k + Vector2.one * 0.02f, A(t.RowColour(i, 0), 0.9f * k, true), 0f); break;
+                    case TrailStyle.Sparkle: if (i % 2 == 0) draw.Shape(p + new Vector2(Mathf.Sin(i * 7.7f + time * 9f), Mathf.Cos(i * 5.3f)) * 0.1f, Vector2.one * 0.1f * k, A(i % 4 == 0 ? c1 : c2, k, true), Draw.SStar, rot: time * 200f); break;
+                    case TrailStyle.Stars: if (i % 3 == 0) draw.Shape(p, Vector2.one * 0.16f * k, A(c1, k, true), Draw.SStar, 0f, 0f, 0.1f, rot: i * 30f); break;
+                    case TrailStyle.Snow: if (i % 2 == 0) draw.Shape(p + new Vector2(Mathf.Sin(i * 3.3f), Mathf.Cos(i * 2.1f)) * 0.08f, Vector2.one * 0.08f * (0.5f + k), A(c1, k, true), Draw.SStar, rot: time * 90f + i * 20f); break;
+                    case TrailStyle.Hearts: if (i % 3 == 0) draw.Shape(p, Vector2.one * 0.14f * k, A(c1, k, true), Draw.SHeart, rot: Up); break;
+                    case TrailStyle.Flames:
                     {
                         var d = (l[i + 1] - p).normalized;
                         float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f;
-                        draw.Shape(p, new Vector2(0.13f, 0.2f) * (0.4f + k), A(Color.Lerp(new Color(1f, 0.25f, 0.05f), new Color(1f, 0.85f, 0.2f), k), 0.75f * k, true), Draw.SEgg, 0f, 0f, 0.1f, rot: ang + 180f);
+                        draw.Shape(p, new Vector2(0.13f, 0.2f) * (0.4f + k), A(Color.Lerp(c1, c2, k), 0.75f * k, true), Draw.SEgg, 0f, 0f, 0.1f, rot: ang + 180f);
                         break;
                     }
-                    case "tr_rainbow": draw.Circle(p, 0.17f * (0.5f + 0.5f * k), A(Color.HSVToRGB(Mathf.Repeat(i * 0.07f + time * 0.5f, 1f), 0.75f, 1f), 0.8f * k, true)); break;
+                    case TrailStyle.Rainbow: draw.Circle(p, 0.17f * (0.5f + 0.5f * k), A(Color.HSVToRGB(Mathf.Repeat(i * 0.07f + time * 0.5f, 1f), 0.75f, 1f), 0.8f * k, true)); break;
+                    case TrailStyle.Ribbon: draw.Line(p, l[i + 1], 0.06f + 0.14f * k, A(ci, 0.85f * k, true)); break;
+                    case TrailStyle.Ghost: if (i % 3 == 0) draw.Circle(p, 0.19f, A(c1, 0.22f * k, true)); break;
+                    case TrailStyle.Dots: if (i % 2 == 0) draw.Circle(p, 0.06f + 0.06f * k, A(i % 4 == 0 ? c1 : c2, 0.95f * k, true)); break;
+                    case TrailStyle.Petals: if (i % 2 == 0) draw.Shape(p + new Vector2(Mathf.Sin(i * 4.1f), Mathf.Cos(i * 2.7f)) * 0.1f, new Vector2(0.07f, 0.04f) * (0.6f + k), A(ci, k, true), Draw.SEllipse, rot: time * 150f + i * 40f); break;
                 }
             }
         }
@@ -814,6 +1099,10 @@ namespace Brickmates
                         draw.Shape(q.p, Vector2.one * r, new Color(0, 0, 0, 0), Draw.SRect, r, 0.05f * a, 0f, Pat.None, 0.3f, c);
                         break;
                     }
+                    case 8: draw.Shape(q.p, new Vector2(q.size * 1.3f, q.size * 0.7f), c, Draw.SEllipse, rot: rot); break;
+                    case 9: draw.Shape(q.p, Vector2.one * q.size * 1.5f, c, Draw.SStar, rot: rot); break;
+                    case 10: draw.Shape(q.p, Vector2.one * q.size * 1.3f, c, Draw.SRect, q.size * 1.3f, q.size * 0.3f, 0.05f, Pat.None, 0.3f, Mul(c, 0.7f), 0f, 1f); break;
+                    case 11: draw.Rect(q.p, Vector2.one * q.size * 1.1f, c, 0f); break;
                     default: draw.Shape(q.p, new Vector2(q.size, q.size), c, Draw.SRect, q.size * 0.3f, rot: rot); break;
                 }
             }

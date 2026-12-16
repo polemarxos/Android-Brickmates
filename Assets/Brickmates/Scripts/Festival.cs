@@ -87,15 +87,41 @@ namespace Brickmates
 
         public static int Points(Fest f) => UnityEngine.PlayerPrefs.GetInt(Key(f), 0);
 
-        /// <summary>Adds points scored while an event is on. Returns true when its theme was just unlocked.</summary>
-        public static bool AddPoints(int pts)
+        /// <summary>
+        /// The points track of every event: 15 steps. Step 10 (index 9, 20,000 points) is the event theme,
+        /// the other 14 are the event's cosmetics.
+        /// </summary>
+        public static readonly int[] Track = { 1000, 2500, 4000, 6000, 8000, 10000, 12500, 15000, 17500, 20000, 24000, 28000, 33000, 39000, 45000 };
+        public const int ThemeStep = 9;
+
+        public static bool StepOwned(Fest f, int step)
         {
+            if (step == ThemeStep) return Save.EventThemeOwned(f);
+            var c = Cos.AtTier(f, step);
+            return c != null && c.Owned;
+        }
+
+        public static int StepsOwned(Fest f) { int n = 0; for (int i = 0; i < Track.Length; i++) if (StepOwned(f, i)) n++; return n; }
+
+        /// <summary>Adds points scored while an event is on. Returns the names of the rewards just earned.</summary>
+        public static System.Collections.Generic.List<string> AddPoints(int pts)
+        {
+            var got = new System.Collections.Generic.List<string>();
             var f = Current;
-            if (f == Fest.None || Force.HasValue || pts <= 0) return false;
+            if (f == Fest.None || Force.HasValue || pts <= 0) return got;
             int before = Points(f), now = before + pts;
             UnityEngine.PlayerPrefs.SetInt(Key(f), now);
-            if (before < Goal && now >= Goal && !Save.EventThemeOwned(f)) { Save.OwnEventTheme(f); Save.Flush(); return true; }
-            return false;
+            for (int i = 0; i < Track.Length; i++)
+            {
+                if (now < Track[i] || StepOwned(f, i)) continue;
+                if (i == ThemeStep) { Save.OwnEventTheme(f); got.Add("the " + Name(f) + " theme"); continue; }
+                var c = Cos.AtTier(f, i);
+                if (c == null) continue;
+                Save.Own(c.id);
+                got.Add(c.name + " (" + Cos.KindNames[c.kind].TrimEnd('s').ToLowerInvariant() + ")");
+            }
+            if (got.Count > 0) Save.Flush();
+            return got;
         }
     }
 }

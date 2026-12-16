@@ -159,6 +159,19 @@ Shader "Brickmates/Shape"
                     else if (sct % 4 == 3) col.rgb = c2.rgb;
                 }
                 else if (pat == 7) { if (p.y < -h.y + sc) col.rgb *= 0.86; }
+                else if (pat == 10)
+                {
+                    // toy-brick studs along the top face
+                    float n = max(1.0, floor(h.x / h.y + 0.5));
+                    float cell = 2.0 * h.x / n;
+                    float cx = (frac((p.x + h.x) / cell) - 0.5) * cell;
+                    float rr = min(cell, 2.0 * h.y) * 0.27;
+                    float sd = length(float2(cx, p.y)) - rr;
+                    float m = saturate(0.5 - sd / aa);
+                    float rim = saturate(0.5 - abs(sd + rr * 0.15) / aa) * step(p.y, 0.0);
+                    col.rgb = lerp(col.rgb, lerp(col.rgb, float3(1, 1, 1), c2.a), m);
+                    col.rgb *= 1.0 - rim * 0.3;
+                }
                 else if (pat == 9)
                 {
                     // shiny sphere lit from the top left

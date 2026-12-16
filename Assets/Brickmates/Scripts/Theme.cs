@@ -6,10 +6,10 @@ using UnityEngine;
 namespace Brickmates
 {
     public enum BrickShape { Rect, Heart, Egg, Pumpkin, Lantern }
-    public enum Pat { None = 0, Diag = 1, Ribbon = 2, HStripes = 3, VStripes = 4, Bevel = 5, Beach = 6, Shade = 7, Face = 8, Sphere = 9 }
+    public enum Pat { None = 0, Diag = 1, Ribbon = 2, HStripes = 3, VStripes = 4, Bevel = 5, Beach = 6, Shade = 7, Face = 8, Sphere = 9, Studs = 10 }
     public enum BallStyle { Plain, Glow, Ring, Outline, Square, Pearl, Ghost, Beach, Coin }
     public enum LifeIcon { Dot, Heart, Star, Egg, Flame, Coin, Pumpkin, Pearl }
-    public enum Deco { None, Frame, Ruled, Bubbles, Lava, Snow, Grass, Moon, SunSand, Grid, Bokeh, Stars, Hearts, Lanterns, Candy }
+    public enum Deco { None, Frame, Ruled, Bubbles, Lava, Snow, Grass, Moon, SunSand, Grid, Bokeh, Stars, Hearts, Lanterns, Candy, Petals, Space, Jungle, Aurora, Leaves, Toy }
 
     /// <summary>One look for the whole game (colours, shapes, fonts). Each player picks their own.</summary>
     public class Theme
@@ -226,6 +226,85 @@ namespace Brickmates
                 life = LifeIcon.Star, lifeCol = H("FF7A59"),
                 deco = Deco.SunSand, decoCol = H("FFD84A"), decoCol2 = H("F2D79B"),
             },
+            // ---- more themes (0.3.0), always available
+            new Theme
+            {
+                id = "sakura", name = "Sakura garden", font = "Baloo2", bg2 = H("F5CFE0"), shade = 0.8f,
+                bg = H("FFF0F5"), hudMe = H("FFE3EC"), hudPartner = H("FFE3EC"),
+                textMe = H("B0306A"), textPartner = H("3A7D5C"), dim = H("8A5A6E"), meterBg = H("FFFFFF"), meterFill = H("FF7FA8"),
+                rows = Hs("FFB7CE", "FF8FB1", "F7C6D9", "C8E6C9", "A5D6A7", "FFE0B2"),
+                bRadius = 0.2f,
+                padMe = H("FF8FB1"), padPartner = H("7CC08A"), padH = 0.15f,
+                ball = BallStyle.Pearl, ballCol = Color.white, ball2 = H("F7C6D9"),
+                giftBg = Color.white, giftText = H("B0306A"), giftBorder = H("FF8FB1"),
+                life = LifeIcon.Heart, lifeCol = H("FF7FA8"),
+                deco = Deco.Petals, decoCol = H("FFB7CE"), decoCol2 = H("6B4A3A"),
+            },
+            new Theme
+            {
+                id = "space", name = "Deep space", font = "Orbitron", levelWord = "SECTOR", bg2 = H("2C0F52"), shade = 0.7f,
+                bg = H("0B0F2A"), hudMe = H("070A1E"), hudPartner = H("070A1E"), lineMe = H("2A3270"), linePartner = H("2A3270"), lineW = 3,
+                textMe = H("7FD8FF"), textPartner = H("FFB86B"), dim = H("9AA3D9"), meterBg = H("1E2550"), meterFill = H("7FD8FF"),
+                rows = Hs("7FD8FF", "9D8CFF", "FF8CD9", "FFB86B", "FFE27A", "8CFFC1"),
+                bRadius = 0.1f, bGlow = 0.12f,
+                padMe = H("7FD8FF"), padPartner = H("FFB86B"), padH = 0.12f, padGlow = 0.3f,
+                ball = BallStyle.Glow, ballCol = Color.white, ball2 = H("9D8CFF"),
+                giftBg = H("141A40"), giftText = H("FFE27A"), giftBorder = H("FFE27A"),
+                life = LifeIcon.Star, lifeCol = H("FFE27A"),
+                deco = Deco.Space, decoCol = H("9D8CFF"), decoCol2 = H("FF8CD9"),
+            },
+            new Theme
+            {
+                id = "jungle", name = "Jungle temple", font = "LilitaOne", levelWord = "Ruin", bg2 = H("04140B"), shade = 0.8f,
+                bg = H("123A23"), hudMe = H("0B2416"), hudPartner = H("0B2416"),
+                textMe = H("B6E36B"), textPartner = H("FFC857"), dim = H("9CC1A0"), meterBg = H("1C4A2C"), meterFill = H("FFC857"),
+                rows = Hs("A99A76", "BDAE86", "8CAB62", "6E9C52", "D4B262", "B08A5A"),
+                bRadius = 0.04f, bPat = Pat.Bevel, bPatScale = 0.06f,
+                padMe = H("B6E36B"), padPartner = H("FFC857"), padH = 0.15f, padRadius = 0.3f,
+                ball = BallStyle.Outline, ballCol = H("FFC857"), ball2 = H("7A5A20"),
+                giftBg = H("1C4A2C"), giftText = H("FFC857"), giftBorder = H("FFC857"),
+                life = LifeIcon.Coin, lifeCol = H("FFC857"),
+                deco = Deco.Jungle, decoCol = H("2E7D32"), decoCol2 = H("C6FF6B"),
+            },
+            new Theme
+            {
+                id = "ice", name = "Ice cave", font = "Fredoka", levelWord = "Cave", bg2 = H("8EC6E6"),
+                bg = H("E3F5FF"), hudMe = H("F4FBFF"), hudPartner = H("F4FBFF"),
+                textMe = H("1E6A9A"), textPartner = H("7A4FB0"), dim = H("4F7A94"), meterBg = H("FFFFFF"), meterFill = H("4FC3F7"),
+                rows = Hs("B3E5FC", "81D4FA", "4FC3F7", "B39DDB", "80DEEA", "E1F5FE"),
+                bRadius = 0.12f, bBorderW = 0.03f, bBorder = H("FFFFFF", 0.8f),
+                padMe = H("4FC3F7"), padPartner = H("B39DDB"), padH = 0.15f, padGlow = 0.2f,
+                ball = BallStyle.Pearl, ballCol = Color.white, ball2 = H("B3E5FC"),
+                giftBg = Color.white, giftText = H("1E6A9A"), giftBorder = H("4FC3F7"),
+                life = LifeIcon.Star, lifeCol = H("4FC3F7"),
+                deco = Deco.Aurora, decoCol = H("7CFFCB"), decoCol2 = H("B39DDB"),
+            },
+            new Theme
+            {
+                id = "autumn", name = "Autumn forest", font = "Chewy", levelWord = "Trail", bg2 = H("E6C397"), shade = 0.8f,
+                bg = H("F7E9D2"), hudMe = H("FBEFDC"), hudPartner = H("FBEFDC"),
+                textMe = H("A2461F"), textPartner = H("5E7A2A"), dim = H("7A5A40"), meterBg = H("FFFFFF"), meterFill = H("E07A2E"),
+                rows = Hs("D9532E", "E9832F", "F2B33D", "B5652F", "8C3B2A", "C9A04A"),
+                bRadius = 0.14f,
+                padMe = H("A2461F"), padPartner = H("5E7A2A"), padH = 0.15f,
+                ball = BallStyle.Outline, ballCol = H("F2B33D"), ball2 = H("7A3A1A"),
+                giftBg = Color.white, giftText = H("A2461F"), giftBorder = H("E07A2E"),
+                life = LifeIcon.Heart, lifeCol = H("D9532E"),
+                deco = Deco.Leaves, decoCol = H("E9832F"), decoCol2 = H("6B4A2A"),
+            },
+            new Theme
+            {
+                id = "toy", name = "Toy blocks", font = "LilitaOne", levelWord = "Box", bg2 = H("C4D6F3"),
+                bg = H("EDF3FF"), hudMe = Color.white, hudPartner = Color.white,
+                textMe = H("E53935"), textPartner = H("1E88E5"), dim = H("5A6A80"), meterBg = H("E3ECF7"), meterFill = H("FDD835"),
+                rows = Hs("E53935", "FB8C00", "FDD835", "43A047", "1E88E5", "8E24AA"),
+                bRadius = 0.05f, bPat = Pat.Studs, bPatCol = H("FFFFFF", 0.35f),
+                padMe = H("E53935"), padPartner = H("1E88E5"), padH = 0.17f, padRadius = 0.2f, padPat = Pat.Studs, padPatCol = H("FFFFFF", 0.35f),
+                ball = BallStyle.Outline, ballCol = H("FDD835"), ball2 = H("333333"),
+                giftBg = H("FDD835"), giftText = H("333333"), giftSquare = true,
+                life = LifeIcon.Heart, lifeCol = H("E53935"),
+                deco = Deco.Toy, decoCol = H("C9D8F2"),
+            },
         };
 
         public static int IndexOf(Fest f)
@@ -251,6 +330,14 @@ namespace Brickmates
         static Theme[] customs;
 
         public static int Count => All.Length + Slots;
+
+        /// <summary>Index of a theme by id (built-in or "custom0".."custom4"), -1 if none.</summary>
+        public static int IndexOfId(string id)
+        {
+            for (int i = 0; i < All.Length; i++) if (All[i].id == id) return i;
+            if (id != null && id.StartsWith("custom") && int.TryParse(id.Substring(6), out int k) && k >= 0 && k < Slots) return All.Length + k;
+            return -1;
+        }
 
         /// <summary>Built-in themes first, then your 5 slots (null when a slot is empty).</summary>
         public static Theme Get(int i)

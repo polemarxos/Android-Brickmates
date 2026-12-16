@@ -14,15 +14,25 @@ namespace Brickmates
 
     public class Gift
     {
-        public const int Wide = 0, Sticky = 1, Slow = 2, Multi = 3, Life = 4;
-        public static readonly string[] Names = { "WIDE", "STICKY", "SLOW", "MULTI", "+1 LIFE" };
+        public const int Wide = 0, Sticky = 1, Slow = 2, Multi = 3, Laser = 4, Fire = 5, Bomb = 6, Shield = 7, Double = 8, Aim = 9, Magnet = 10, Shrink = 11, Count = 12;
+        public static readonly string[] Names = { "WIDE", "STICKY", "SLOW", "MULTI", "LASER", "FIREBALL", "BOMB", "SHIELD", "x2 POINTS", "AIM", "MAGNET", "SHRINK" };
+        public static readonly string[] Long = { "Wide paddle", "Sticky paddle: tap to let go", "Slow ball", "Multi ball!", "Laser paddle!", "Fireball!", "Bomb ball: the next brick explodes", "Shield behind your paddle", "Double points!", "Aim guide", "Gift magnet", "Oh no, shrink!" };
+        static readonly float[] Weight = { 12, 9, 8, 10, 10, 8, 9, 8, 8, 6, 5, 7 };
+        public static int Pick(System.Random r)
+        {
+            float sum = 0f; foreach (var w in Weight) sum += w;
+            float x = (float)r.NextDouble() * sum;
+            for (int i = 0; i < Weight.Length; i++) { x -= Weight[i]; if (x <= 0f) return i; }
+            return 0;
+        }
         public Vector2 p;
         public int type, to;
     }
 
     public class Paddle
     {
-        public float x, target, wideT;
+        public float x, target, wideT, laserT, laserCd, aimT, magnetT, shrinkT;
+        public bool shield;
         public int sticky, taps, tapsSeen;
         public bool ai;
         public float aiErr, aiThink;
@@ -31,7 +41,7 @@ namespace Brickmates
         public readonly float[] ht = new float[16];
         public int hn;
 
-        public float Half => Sim.PadHalf * (wideT > 0f ? 1.5f : 1f);
+        public float Half => Sim.PadHalf * (wideT > 0f ? 1.5f : 1f) * (shrinkT > 0f ? 0.6f : 1f);
 
         public void Remember(float t, float px)
         {
@@ -42,10 +52,12 @@ namespace Brickmates
     public struct Ev
     {
         public const int PaddleHit = 0, BrickHit = 1, Break = 2, Steel = 3, TwinArm = 4, TwinBreak = 5, GiftDrop = 6, GiftCatch = 7,
-            LifeLost = 8, Super = 9, Clear = 10, Over = 11, BossHit = 12, Wall = 13, BossDown = 14, Launch = 15, GiftMiss = 16;
+            LifeLost = 8, Super = 9, Clear = 10, Over = 11, BossHit = 12, Wall = 13, BossDown = 14, Launch = 15, GiftMiss = 16, ShieldSave = 17, Bomb = 18, LaserShot = 19;
         public int seq, type, a, o;      // o = player whose ball it was (-1 none)
         public float x, y;
     }
+
+    public class Shot { public Vector2 p; public float dir; public int owner; }
 
     /// <summary>
     /// The game itself. Paddle 0 is at the bottom (the host, or you when playing with Buddy),
@@ -64,7 +76,11 @@ namespace Brickmates
         public Paddle[] pad = { new Paddle(), new Paddle() };
         public int lives = 3, chain, lastHitter = -1;
         public int[] score = new int[2];
-        public float slowT, time;
+        public float slowT, time, fireT, doubleT;
+        public int bombs;
+        public List<Shot> shots = new List<Shot>();
+        public const float ShieldY = PadY + 0.42f;
+        public const int Lives = 3;    // always 3: nothing gives more
         public bool boss, cleared, over, god, remote1;
         public float bossX, bossT;
         public int bossHp, bossMax;
@@ -84,10 +100,11 @@ namespace Brickmates
             balls.Clear(); gifts.Clear();
             cleared = over = false;
             chain = 0; lastHitter = -1; slowT = 0f;
-            if (keepLives > 0) lives = keepLives; else { lives = 3; score[0] = score[1] = 0; }
+            if (keepLives > 0) lives = Mathf.Min(Lives, keepLives); else { lives = Lives; score[0] = score[1] = 0; }
+            fireT = doubleT = 0f; bombs = 0; shots.Clear();
             bossMax = bossHp = boss ? Level.BossHp(lv) : 0;
             bossX = 0f; bossT = 0f;
-            foreach (var p in pad) { p.wideT = 0f; p.sticky = 0; p.x = p.target = 0f; }
+            foreach (var p in pad) { p.wideT = p.laserT = p.aimT = p.magnetT = p.shrinkT = 0f; p.shield = false; p.sticky = 0; p.x = p.target = 0f; }
             Serve(rng.Next(2));
         }
 
@@ -128,10 +145,27 @@ namespace Brickmates
             if (cleared || over) return;
             time += dt;
             if (slowT > 0f) slowT -= dt;
+            if (fireT > 0f) fireT -= dt;
+            if (doubleT > 0f) doubleT -= dt;
             for (int i = 0; i < 2; i++)
             {
                 var p = pad[i];
                 if (p.wideT > 0f) p.wideT -= dt;
+                if (p.aimT > 0f) p.aimT -= dt;
+                if (p.magnetT > 0f) p.magnetT -= dt;
+                if (p.shrinkT > 0f) p.shrinkT -= dt;
+                if (p.laserT > 0f)
+                {
+                    p.laserT -= dt; p.laserCd -= dt;
+                    if (p.laserCd <= 0f)
+                    {
+                        p.laserCd = 0.4f;
+                        float sd = PadSide(i), y = sd * (PadY - PadThick - 0.05f);
+                        shots.Add(new Shot { p = new Vector2(p.x - p.Half * 0.8f, y), dir = -sd, owner = i });
+                        shots.Add(new Shot { p = new Vector2(p.x + p.Half * 0.8f, y), dir = -sd, owner = i });
+                        Emit(Ev.LaserShot, p.x, y, i, i);
+                    }
+                }
                 if (p.ai) Ai(i, dt);
                 if (p.taps != p.tapsSeen) { p.tapsSeen = p.taps; Tap(i); }
                 float lim = HalfW - p.Half;
@@ -161,6 +195,7 @@ namespace Brickmates
                 }
             }
             StepGifts(dt);
+            StepShots(dt);
 
             if (!cleared && !over)
             {
@@ -183,6 +218,7 @@ namespace Brickmates
             chain = 0;
             gifts.Clear();
             if (!god) lives--;
+            fireT = 0f; bombs = 0; shots.Clear();
             Emit(Ev.LifeLost, 0, PadSide(side) * PadY, side);
             if (lives <= 0) { over = true; Emit(Ev.Over, 0, 0); return; }
             Serve(side);
@@ -213,6 +249,21 @@ namespace Brickmates
             // side walls
             if (b.p.x < -HalfW + BallR && b.v.x < 0f) { b.p.x = -HalfW + BallR; b.v.x = -b.v.x; Emit(Ev.Wall, b.p.x, b.p.y); }
             if (b.p.x > HalfW - BallR && b.v.x > 0f) { b.p.x = HalfW - BallR; b.v.x = -b.v.x; Emit(Ev.Wall, b.p.x, b.p.y); }
+
+            // shields catch a ball that got past a paddle
+            for (int i = 0; i < 2; i++)
+            {
+                float sd = PadSide(i);
+                if (!pad[i].shield || Mathf.Sign(b.v.y) != Mathf.Sign(sd)) continue;
+                if (Mathf.Abs(b.p.y) + BallR >= ShieldY && Mathf.Abs(b.p.y) < ShieldY + 0.5f)
+                {
+                    pad[i].shield = false;
+                    b.v.y = -b.v.y;
+                    b.p.y = sd * (ShieldY - BallR);
+                    Emit(Ev.ShieldSave, b.p.x, b.p.y, i);
+                    return;
+                }
+            }
 
             // paddles
             for (int i = 0; i < 2; i++)
@@ -264,9 +315,9 @@ namespace Brickmates
             {
                 var br = bricks[k];
                 if (!br.Alive) continue;
-                bool pierce = b.super > 0f && br.Breakable && br.kind != Brick.Twin;
+                bool pierce = (b.super > 0f || fireT > 0f) && br.Breakable && br.kind != Brick.Twin;
                 if (!Collide(b, new Vector2(br.x, br.y), Level.BrickHalf, !pierce)) continue;
-                HitBrick(k, b);
+                HitBrick(k, b.owner);
                 return;
             }
         }
@@ -317,14 +368,16 @@ namespace Brickmates
         void Add(int who, int pts)
         {
             if (who < 0) who = 0;
+            if (doubleT > 0f) pts *= 2;
             score[who] += pts;
             pointsGained += pts;
         }
 
-        void HitBrick(int k, Ball b)
+        void HitBrick(int k, int owner, bool laser = false)
         {
             var br = bricks[k];
             br.flash = 0.15f;
+            if (bombs > 0 && !laser) { bombs--; Explode(br.x, br.y, owner); return; }
             if (br.kind == Brick.Steel) { Emit(Ev.Steel, br.x, br.y); return; }
             if (br.kind == Brick.Twin)
             {
@@ -332,27 +385,67 @@ namespace Brickmates
                 if (mate != null && mate.Alive && mate.armed > 0f)
                 {
                     br.hp = 0; mate.hp = 0;
-                    Add(b.owner, 100 * Mult);
-                    Emit(Ev.TwinBreak, (br.x + mate.x) * 0.5f, br.y, k, b.owner);
-                    MaybeGift(br, b, 0.5f);
+                    Add(owner, 100 * Mult);
+                    Emit(Ev.TwinBreak, (br.x + mate.x) * 0.5f, br.y, k, owner);
+                    MaybeGift(br, owner, 0.5f);
                 }
                 else { br.armed = 1.5f; Emit(Ev.TwinArm, br.x, br.y, k); }
                 return;
             }
             br.hp--;
-            if (br.hp > 0) { Emit(Ev.BrickHit, br.x, br.y, k, b.owner); return; }
-            Add(b.owner, 10 * Mult);
-            Emit(Ev.Break, br.x, br.y, k, b.owner);
-            MaybeGift(br, b, 0.13f);
+            if (br.hp > 0) { Emit(Ev.BrickHit, br.x, br.y, k, owner); return; }
+            Add(owner, 10 * Mult);
+            Emit(Ev.Break, br.x, br.y, k, owner);
+            MaybeGift(br, owner, 0.13f);
         }
 
-        void MaybeGift(Brick br, Ball b, float chance)
+        /// <summary>Bomb: breaks every brick around (steel too) and scores them.</summary>
+        void Explode(float x, float y, int owner)
+        {
+            Emit(Ev.Bomb, x, y, 0, owner);
+            for (int k = 0; k < bricks.Count; k++)
+            {
+                var o = bricks[k];
+                if (!o.Alive || Mathf.Abs(o.x - x) > 1.3f || Mathf.Abs(o.y - y) > 0.8f) continue;
+                o.hp = 0;
+                Add(owner, 10 * Mult);
+                Emit(Ev.Break, o.x, o.y, k, owner);
+            }
+        }
+
+        void StepShots(float dt)
+        {
+            for (int s = shots.Count - 1; s >= 0; s--)
+            {
+                var sh = shots[s];
+                sh.p.y += sh.dir * 16f * dt;
+                bool gone = Mathf.Abs(sh.p.y) > OutY;
+                if (!gone && boss && bossHp > 0 && Mathf.Abs(sh.p.x - bossX) < BossHalf.x && Mathf.Abs(sh.p.y) < BossHalf.y)
+                {
+                    bossHp = Mathf.Max(0, bossHp - 1);
+                    Add(sh.owner, 20 * Mult);
+                    Emit(bossHp == 0 ? Ev.BossDown : Ev.BossHit, sh.p.x, sh.p.y, 0, sh.owner);
+                    gone = true;
+                }
+                if (!gone)
+                    for (int k = 0; k < bricks.Count; k++)
+                    {
+                        var br = bricks[k];
+                        if (!br.Alive || Mathf.Abs(sh.p.x - br.x) > Level.BrickHalf.x || Mathf.Abs(sh.p.y - br.y) > Level.BrickHalf.y + 0.05f) continue;
+                        HitBrick(k, sh.owner, true);
+                        gone = true;
+                        break;
+                    }
+                if (gone) shots.RemoveAt(s);
+            }
+        }
+
+        void MaybeGift(Brick br, int owner, float chance)
         {
             if (rng.NextDouble() > chance || gifts.Count >= 4) return;
             // gifts fly to your mate: the player who did NOT hit this ball
-            int to = b.owner < 0 ? rng.Next(2) : 1 - b.owner;
-            double r = rng.NextDouble();
-            int type = r < 0.27 ? Gift.Wide : r < 0.48 ? Gift.Sticky : r < 0.69 ? Gift.Slow : r < 0.93 ? Gift.Multi : Gift.Life;
+            int to = owner < 0 ? rng.Next(2) : 1 - owner;
+            int type = Gift.Pick(rng);
             gifts.Add(new Gift { p = new Vector2(br.x, br.y), type = type, to = to });
             Emit(Ev.GiftDrop, br.x, br.y, to);
         }
@@ -365,6 +458,7 @@ namespace Brickmates
                 float sd = PadSide(g.to);
                 g.p.y += sd * 4.2f * dt;
                 var p = pad[g.to];
+                if (p.magnetT > 0f) g.p.x = Mathf.MoveTowards(g.p.x, p.x, 3.5f * dt);
                 float face = sd * (PadY - PadThick);
                 if (Mathf.Abs(g.p.y) >= Mathf.Abs(face) - 0.2f && Mathf.Abs(g.p.y) <= PadY + 0.3f && Mathf.Abs(g.p.x - p.x) <= p.Half + 0.35f)
                 {
@@ -384,7 +478,14 @@ namespace Brickmates
                 case Gift.Wide: p.wideT = 12f; break;
                 case Gift.Sticky: p.sticky = 3; break;
                 case Gift.Slow: slowT = 10f; break;
-                case Gift.Life: lives = Mathf.Min(5, lives + 1); break;
+                case Gift.Laser: p.laserT = 8f; p.laserCd = 0f; break;
+                case Gift.Fire: fireT = 6f; break;
+                case Gift.Bomb: bombs = 1; break;
+                case Gift.Shield: p.shield = true; break;
+                case Gift.Double: doubleT = 10f; break;
+                case Gift.Aim: p.aimT = 10f; break;
+                case Gift.Magnet: p.magnetT = 15f; break;
+                case Gift.Shrink: p.shrinkT = 8f; p.wideT = 0f; break;
                 case Gift.Multi:
                     var src = balls.FindAll(x => !x.held);
                     if (src.Count == 0) src = balls;
@@ -442,7 +543,7 @@ namespace Brickmates
             {
                 // nothing coming: catch a gift heading our way, else drift to the middle
                 goal = 0f;
-                foreach (var g in gifts) if (g.to == i) { goal = g.p.x; break; }
+                foreach (var g in gifts) if (g.to == i && g.type != Gift.Shrink) { goal = g.p.x; break; }
             }
             p.target = Mathf.MoveTowards(p.target, goal, 11f * dt);
         }

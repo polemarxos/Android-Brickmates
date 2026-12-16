@@ -305,8 +305,8 @@ namespace Brickmates
             if (buyT <= 0f) buyConfirm = null;
 
             // tabs
-            float tw = (VW - 80f) / 5f;
-            for (int k = 0; k < 5; k++)
+            float tw = (VW - 80f) / Cos.Kinds;
+            for (int k = 0; k < Cos.Kinds; k++)
             {
                 var r = new Rect(40 + k * tw + 4, top + 22, tw - 8, 90);
                 bool on = k == shopKind;
@@ -322,13 +322,19 @@ namespace Brickmates
             if (click.HasValue && click.Value.y < listTop) { hold = click; click = null; }
             float y = listTop + 10f - scroll;
             float cw = 470f, chh = 170f, gap = 20f, x0 = (VW - 2 * cw - gap) * 0.5f;
-            string equipped = shopKind < 4 ? Cos.Equipped(shopKind) : null;
+            string equipped = shopKind < Cos.Emote ? Cos.Equipped(shopKind) : null;
             for (int i = 0; i < items.Count; i++)
             {
                 var c = items[i];
                 var r = new Rect(x0 + (i % 2) * (cw + gap), y + (i / 2) * (chh + gap), cw, chh);
                 if (r.yMax < listTop || r.y > VH) continue;
                 bool own = c.Owned, eq = c.id == equipped;
+                if (c.fest != Fest.None && !own)
+                {
+                    // seasonal items: a small badge in the event's colour
+                    var et = Theme.All[Theme.IndexOf(c.fest)];
+                    Box(new Rect(r.x + 10, r.y + 10, 12, r.height - 20), et.textMe, 6);
+                }
                 Card(r, eq ? A(Main, 0.95f) : Panel, 30, 8f);
                 Frame(r, A(Main, own ? 0.7f : 0.25f), eq ? 0f : 3f, 30);
                 var tc = eq ? TextOn(Main) : own ? Main : A(th.dim, 0.75f);
@@ -339,7 +345,7 @@ namespace Brickmates
                     GUI.DrawTexture(new Rect(r.xMax - 70, r.y + 24, 44, 44), Icon(LifeIcon.Coin), ScaleMode.ScaleToFit, true, 0f, new Color(1f, 0.8f, 0.25f), 0f, 0f);
                 if (Clicked(r))
                 {
-                    if (own) { if (shopKind < 4) { Cos.Equip(c); Save.Flush(); } }
+                    if (own) { if (shopKind < Cos.Emote) { Cos.Equip(c); Save.Flush(); } }
                     else if (c.price > 0)
                     {
                         if (Save.Gold < c.price) Note("You need " + (c.price - Save.Gold).ToString("N0") + " more gold.");
@@ -391,6 +397,82 @@ namespace Brickmates
             }
             scrollMax = Mathf.Max(0f, (y + scroll) - (VH - safeBot - 40f));
             Header("AWARDS", () => Go(Scr.Title));
+        }
+
+        // ------------------------------------------------------------------ seasonal reward tracks
+        Fest trackFest = Fest.Christmas;
+
+        void OpenTrack(Fest f)
+        {
+            trackFest = f == Fest.None ? Fest.Christmas : f;
+            Go(Scr.Event);
+        }
+
+        void DrawTrack()
+        {
+            var f = trackFest;
+            var et = Theme.All[Theme.IndexOf(f)];
+            var ef = HeadOf(et);
+            Box(new Rect(0, 0, VW, VH), A(et.bg, 0.95f), 0);
+            HoldHeaderClick();
+            float y = safeTop + 175f;
+            // one tab per event
+            var fs = new[] { Fest.Christmas, Fest.LunarNewYear, Fest.Valentine, Fest.Easter, Fest.Summer, Fest.Halloween };
+            string[] shortN = { "Xmas", "New Year", "Valentine", "Easter", "Summer", "Halloween" };
+            float tw = (VW - 60f) / fs.Length;
+            for (int k = 0; k < fs.Length; k++)
+            {
+                var r = new Rect(30 + k * tw + 3, y, tw - 6, 80);
+                var tt = Theme.All[Theme.IndexOf(fs[k])];
+                bool on = fs[k] == f;
+                Card(r, on ? tt.textMe : A(tt.hudMe, 0.9f), 26, on ? 5f : 0f);
+                Txt(r, shortN[k], Fit(shortN[k], Body, 28, tw - 14), on ? TextOn(tt.textMe) : tt.dim, TextAnchor.MiddleCenter, Body);
+                if (Clicked(r)) { trackFest = fs[k]; scroll = 0f; }
+            }
+            y += 105f;
+            bool live = Festival.Current == f;
+            int pts = live ? Festival.Points(f) : 0;
+            string head = Festival.Name(f) + (live ? " · on now" : " · " + Festival.Dates(f));
+            TxtS(new Rect(40, y, VW - 80, 70), head, Fit(head, ef, 48, VW - 80), MainOf(et), TextAnchor.MiddleCenter, ef);
+            Txt(new Rect(40, y + 70, VW - 80, 50), live ? pts.ToString("N0") + " event points · " + Festival.StepsOwned(f) + " / 15 rewards" : Festival.StepsOwned(f) + " / 15 rewards earned · score points while it's on", 30, et.dim);
+            y += 140f;
+            float listTop = y;
+            Vector2? hold = null;
+            if (click.HasValue && click.Value.y < listTop) { hold = click; click = null; }
+            y -= scroll;
+            for (int i = 0; i < Festival.Track.Length; i++)
+            {
+                var r = new Rect(50, y, VW - 100, 140);
+                bool got = Festival.StepOwned(f, i);
+                if (r.yMax > listTop && r.y < VH)
+                {
+                    bool themeStep = i == Festival.ThemeStep;
+                    Card(r, got ? A(et.textMe, 0.95f) : A(et.hudMe, 0.95f), 28, 6f);
+                    if (themeStep) Frame(r, et.meterFill, 6, 28);
+                    var tc = got ? TextOn(et.textMe) : MainOf(et);
+                    var nr = new Rect(r.x + 20, r.y + 25, 90, 90);
+                    Card(nr, got ? A(TextOn(et.textMe), 0.2f) : et.meterBg, 45, 0f);
+                    Txt(nr, (i + 1).ToString(), 40, tc, TextAnchor.MiddleCenter, ef);
+                    string name; string kind;
+                    if (themeStep) { name = et.name + " theme"; kind = "Theme"; }
+                    else { var c = Cos.AtTier(f, i); name = c != null ? c.name : "?"; kind = c != null ? Cos.KindNames[c.kind].TrimEnd('s') : ""; }
+                    TxtS(new Rect(r.x + 135, r.y + 14, r.width - 420, 70), name, Fit(name, ef, 42, r.width - 420), tc, TextAnchor.MiddleLeft, ef);
+                    Txt(new Rect(r.x + 135, r.y + 80, r.width - 420, 44), kind, 28, got ? A(tc, 0.8f) : et.dim, TextAnchor.MiddleLeft, Body);
+                    string right = got ? "EARNED" : Festival.Track[i].ToString("N0") + " pts";
+                    Txt(new Rect(r.xMax - 280, r.y, 250, r.height * 0.6f), right, 32, tc, TextAnchor.MiddleRight, ef);
+                    if (!got && live)
+                    {
+                        float k = Mathf.Clamp01(pts / (float)Festival.Track[i]);
+                        var bar = new Rect(r.xMax - 280, r.y + 92, 250, 16);
+                        Box(bar, et.meterBg, 8);
+                        if (k > 0f) Box(new Rect(bar.x, bar.y, Mathf.Max(16, bar.width * k), bar.height), et.meterFill, 8);
+                    }
+                }
+                y += 160f;
+            }
+            scrollMax = Mathf.Max(0f, (y + scroll) - (VH - safeBot - 40f));
+            if (hold.HasValue) click = hold;
+            Header("EVENT REWARDS", () => Go(Scr.Title));
         }
     }
 }
