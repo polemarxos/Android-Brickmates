@@ -290,7 +290,7 @@ namespace Brickmates
         {
             if (headerClick.HasValue) { click = headerClick; headerClick = null; }
             float top = safeTop + 30f;
-            Box(new Rect(0, 0, VW, top + 130), A(th.bg, 0.97f), 0);
+            Box(new Rect(0, 0, VW, top + 130), A(th.bg, 1f), 0);
             GUI.DrawTexture(new Rect(0, top + 130, VW, 30), shadeTex, ScaleMode.StretchToFill, true, 0f, new Color(1, 1, 1, Lum(th.bg) > 0.5f ? 0.4f : 1f), 0f, 0f);
             if (Btn(new Rect(40, top + 15, 200, 100), "BACK", 2, 38)) back();
             TxtS(new Rect(260, top, 560, 130), title, Fit(title, Head, 64, 560), Main, TextAnchor.MiddleCenter, Head);
