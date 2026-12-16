@@ -88,6 +88,18 @@ Shader "Brickmates/Shape"
                 return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
             }
 
+            // isosceles triangle, apex at the top (iq)
+            float sdTri(float2 p, float2 h)
+            {
+                float2 q = float2(h.x, 2.0 * h.y);
+                p = float2(abs(p.x), h.y - p.y);
+                float2 a = p - q * clamp(dot(p, q) / dot(q, q), 0.0, 1.0);
+                float2 b = p - q * float2(clamp(p.x / q.x, 0.0, 1.0), 1.0);
+                float s = -sign(q.y);
+                float2 d = min(float2(dot(a, a), s * (p.x * q.y - p.y * q.x)), float2(dot(b, b), s * (p.y - q.y)));
+                return -sqrt(d.x) * sign(d.y);
+            }
+
             fixed4 frag(v2f i) : SV_Target
             {
                 float2 p = i.uv0.xy;
@@ -99,6 +111,14 @@ Shader "Brickmates/Shape"
                 int pat = (int)(i.uv2.x + 0.5);
                 float sc = max(i.uv2.y, 1e-3);
                 float4 c2 = i.uv3;
+                float sh = i.uv2.z;
+
+                // soft round blob (glows, bokeh, fog, light): no edge at all
+                if ((int)(i.uv1.y + 0.5) == 6)
+                {
+                    float k = saturate(1.0 - length(p / h));
+                    return float4(i.color.rgb, i.color.a * k * k);
+                }
 
                 float d;
                 if (shape == 0) d = sdRound(p, h, r);
@@ -114,7 +134,8 @@ Shader "Brickmates/Shape"
                     float rx = h.x * (1.0 - 0.16 * clamp(p.y / h.y, -1.0, 1.0));
                     d = sdEllipse(p, float2(rx, h.y));
                 }
-                else d = sdStar5(p / h.x, 1.0, 0.45) * h.x;
+                else if (shape == 4) d = sdStar5(p / h.x, 1.0, 0.45) * h.x;
+                else d = sdTri(p, h);
 
                 float aa = max(fwidth(d), 1e-4) * 0.8;
                 float fillA = saturate(0.5 - d / aa);
@@ -138,11 +159,36 @@ Shader "Brickmates/Shape"
                     else if (sct % 4 == 3) col.rgb = c2.rgb;
                 }
                 else if (pat == 7) { if (p.y < -h.y + sc) col.rgb *= 0.86; }
+                else if (pat == 9)
+                {
+                    // shiny sphere lit from the top left
+                    float2 n = p / h;
+                    float z = sqrt(saturate(1.0 - dot(n, n)));
+                    float diff = saturate(dot(float3(n.x, n.y, z), normalize(float3(-0.45, 0.6, 0.66))));
+                    col.rgb *= 0.5 + 0.65 * diff;
+                    float spec = saturate(1.0 - length(n - float2(-0.33, 0.4)) * 2.2);
+                    col.rgb += spec * spec * 0.85;
+                }
                 else if (pat == 8)
                 {
                     float2 e = float2(abs(p.x) - h.x * 0.13, p.y);
                     float m = saturate(0.5 - (length(e) - h.y * 0.26) / aa);
                     col.rgb = lerp(col.rgb, c2.rgb, m);
+                }
+
+                // light from above: lighter top, darker bottom and a gloss band (makes flat shapes look solid)
+                if (sh > 0.0)
+                {
+                    float ty = clamp(p.y / h.y, -1.0, 1.0);
+                    col.rgb *= lerp(1.0 - 0.28 * sh, 1.0 + 0.1 * sh, ty * 0.5 + 0.5);
+                    float gx = p.x / (h.x * 0.92);
+                    float gy = (p.y - h.y * 0.42) / (h.y * 0.34);
+                    float g = saturate(1.0 - gx * gx * gx * gx - gy * gy);
+                    float inside = saturate(-d / (min(h.x, h.y) * 0.25));
+                    col.rgb = lerp(col.rgb, float3(1, 1, 1), g * 0.32 * sh * inside);
+                    // a thin bright rim along the top edge
+                    float rim = saturate(1.0 + d / (aa * 2.5)) * step(0.0, p.y);
+                    col.rgb = lerp(col.rgb, float3(1, 1, 1), rim * 0.25 * sh);
                 }
 
                 // border (inside the edge)

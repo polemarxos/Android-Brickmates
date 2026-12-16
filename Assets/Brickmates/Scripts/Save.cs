@@ -58,6 +58,13 @@ namespace Brickmates
         public static bool EventThemeOwned(Fest f) => PlayerPrefs.GetInt("evtheme_" + (int)f, 0) == 1;
         public static void OwnEventTheme(Fest f) => PlayerPrefs.SetInt("evtheme_" + (int)f, 1);
 
+        public static int Gold { get => PlayerPrefs.GetInt("gold", 0); set => PlayerPrefs.SetInt("gold", Mathf.Max(0, value)); }
+        public static bool Owns(string id) => PlayerPrefs.GetInt("own_" + id, 0) == 1;
+        public static void Own(string id) => PlayerPrefs.SetInt("own_" + id, 1);
+
+        /// <summary>Make new rooms public (listed) or private (code only).</summary>
+        public static bool PublicRooms { get => PlayerPrefs.GetInt("pubrooms", 1) == 1; set => PlayerPrefs.SetInt("pubrooms", value ? 1 : 0); }
+
         public static void Flush() => PlayerPrefs.Save();
     }
 }

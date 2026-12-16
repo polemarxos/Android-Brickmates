@@ -55,6 +55,18 @@ namespace Brickmates
 
         static readonly int[] ShotLevels = { 7, 3, 12, 5, 9, 14, 21, 10, 6, 4, 18, 11, 8 };
 
+        IEnumerator Play(string dir, string name, int themeIndex, int level, int frames = 170)
+        {
+            Save.Theme = themeIndex;
+            var t = Theme.Get(themeIndex);
+            if (!t.Usable) Festival.Force = t.fest;
+            th = Theme.Current;
+            StartSolo(level);
+            yield return Frames(frames);
+            yield return Capture(dir, name);
+            Festival.Force = null;
+        }
+
         IEnumerator ShotsRun(string dir)
         {
             Time.captureFramerate = 30;
@@ -63,21 +75,36 @@ namespace Brickmates
             Save.MaxLevel = 23;
             Save.LastLevel = 7;
             Save.Theme = 0;
+            Save.Gold = 1250;
             yield return Frames(90);
             yield return Capture(dir, "1.jpg");
 
             for (int i = 0; i < Theme.All.Length; i++)
             {
-                Save.Theme = i;
-                th = Theme.Current;
-                if (th != Theme.All[i]) { Festival.Force = Theme.All[i].fest; th = Theme.Current; }
-                StartSolo(ShotLevels[i % ShotLevels.Length]);
-                yield return Frames(170);
                 string name = "t_" + Theme.All[i].id + ".jpg";
-                yield return Capture(dir, name);
+                yield return Play(dir, name, i, ShotLevels[i % ShotLevels.Length]);
                 if (i < 3) File.Copy(Path.Combine(dir, name), Path.Combine(dir, (i + 2) + ".jpg"), true);
-                Festival.Force = null;
             }
+
+            // online look: each half in its player's theme (here Buddy stands in for the mate)
+            shotSplit = true;
+            pth = Theme.All[5];
+            Save.Theme = 0; th = Theme.Current;
+            StartSolo(9); shotSplit = true; pth = Theme.All[5];
+            yield return Frames(170);
+            yield return Capture(dir, "split1.jpg");
+            Festival.Force = Fest.Christmas;
+            Save.Theme = Theme.IndexOf(Fest.Christmas); th = Theme.Current;
+            StartSolo(13); shotSplit = true; pth = Theme.All[1];
+            yield return Frames(170);
+            yield return Capture(dir, "split2.jpg");
+            Festival.Force = null;
+            shotSplit = false; pth = null;
+
+            // cosmetics: rainbow trail, gold paddle, confetti
+            foreach (var id in new[] { "tr_rainbow", "sk_gold", "fx_confetti" }) { Save.Own(id); Cos.Equip(Cos.Find(id)); }
+            yield return Play(dir, "cosmetics.jpg", 4, 6);
+            foreach (var id in new[] { "tr_none", "sk_theme", "fx_squares" }) Cos.Equip(Cos.Find(id));
 
             Save.Theme = 0;
             screen = Scr.Themes; scroll = 0f;
@@ -88,11 +115,33 @@ namespace Brickmates
             yield return Frames(20);
             yield return Capture(dir, "6.jpg");
 
-            screen = Scr.Online; onlineStep = 1;
-            net.offline = true; net.Create();
+            screen = Scr.Online; onlineStep = 0;
             yield return Frames(20);
             yield return Capture(dir, "7.jpg");
+
+            net.offline = true; net.Create(true, 7); onlineStep = 1;
+            yield return Frames(20);
+            yield return Capture(dir, "8.jpg");
             net.Stop();
+            net.offline = true; net.Browse(); onlineStep = 3;
+            yield return Frames(20);
+            yield return Capture(dir, "rooms.jpg");
+            net.Stop(); onlineStep = 0;
+
+            var et = Theme.All[4].Clone();
+            et.rows[0] = new Color(1f, 0.4f, 0.6f);
+            OpenEditor(0, et, true);
+            yield return Frames(60);
+            yield return Capture(dir, "9.jpg");
+            ed = null;
+
+            screen = Scr.Style; shopKind = 0; scroll = 0f;
+            yield return Frames(60);
+            yield return Capture(dir, "10.jpg");
+
+            screen = Scr.Awards; scroll = 0f;
+            yield return Frames(20);
+            yield return Capture(dir, "11.jpg");
 
             // the title while a seasonal event is on
             Festival.Force = Fest.Christmas;

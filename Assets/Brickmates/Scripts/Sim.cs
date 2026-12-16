@@ -43,7 +43,7 @@ namespace Brickmates
     {
         public const int PaddleHit = 0, BrickHit = 1, Break = 2, Steel = 3, TwinArm = 4, TwinBreak = 5, GiftDrop = 6, GiftCatch = 7,
             LifeLost = 8, Super = 9, Clear = 10, Over = 11, BossHit = 12, Wall = 13, BossDown = 14, Launch = 15, GiftMiss = 16;
-        public int seq, type, a;
+        public int seq, type, a, o;      // o = player whose ball it was (-1 none)
         public float x, y;
     }
 
@@ -98,9 +98,9 @@ namespace Brickmates
 
         public static float PadSide(int i) => i == 0 ? -1f : 1f;
 
-        void Emit(int type, float x, float y, int a = 0)
+        void Emit(int type, float x, float y, int a = 0, int o = -1)
         {
-            events.Add(new Ev { seq = ++evSeq, type = type, x = x, y = y, a = a });
+            events.Add(new Ev { seq = ++evSeq, type = type, x = x, y = y, a = a, o = o });
             if (events.Count > 24) events.RemoveAt(0);
         }
 
@@ -254,7 +254,7 @@ namespace Brickmates
                     int dmg = b.super > 0f ? 3 : 1;
                     bossHp = Mathf.Max(0, bossHp - dmg);
                     Add(b.owner, 20 * Mult);
-                    Emit(bossHp == 0 ? Ev.BossDown : Ev.BossHit, b.p.x, b.p.y);
+                    Emit(bossHp == 0 ? Ev.BossDown : Ev.BossHit, b.p.x, b.p.y, 0, b.owner);
                     return;
                 }
             }
@@ -333,16 +333,16 @@ namespace Brickmates
                 {
                     br.hp = 0; mate.hp = 0;
                     Add(b.owner, 100 * Mult);
-                    Emit(Ev.TwinBreak, (br.x + mate.x) * 0.5f, br.y, k);
+                    Emit(Ev.TwinBreak, (br.x + mate.x) * 0.5f, br.y, k, b.owner);
                     MaybeGift(br, b, 0.5f);
                 }
                 else { br.armed = 1.5f; Emit(Ev.TwinArm, br.x, br.y, k); }
                 return;
             }
             br.hp--;
-            if (br.hp > 0) { Emit(Ev.BrickHit, br.x, br.y, k); return; }
+            if (br.hp > 0) { Emit(Ev.BrickHit, br.x, br.y, k, b.owner); return; }
             Add(b.owner, 10 * Mult);
-            Emit(Ev.Break, br.x, br.y, k);
+            Emit(Ev.Break, br.x, br.y, k, b.owner);
             MaybeGift(br, b, 0.13f);
         }
 

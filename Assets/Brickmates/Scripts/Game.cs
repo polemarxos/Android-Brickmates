@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Brickmates
 {
-    public enum Scr { Title, Levels, Themes, Online, Play, Settings, Help }
+    public enum Scr { Title, Levels, Themes, Online, Play, Settings, Help, Editor, Style, Awards }
     public enum Mode { Solo, Host, Guest }
 
     /// <summary>
@@ -82,7 +82,7 @@ namespace Brickmates
         // ------------------------------------------------------------------ main loop
         void Update()
         {
-            th = Theme.Current;
+            th = screen == Scr.Editor && ed != null ? ed : Theme.Current;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             Layout();
             PointerUpdate();
@@ -91,6 +91,16 @@ namespace Brickmates
             if (screen != Scr.Play)
             {
                 demo.Step(dt);
+                if (screen == Scr.Style || screen == Scr.Editor || screen == Scr.Title)
+                    foreach (var e in demo.events)
+                    {
+                        if (e.type == Ev.Break && e.a >= 0 && e.a < demo.bricks.Count)
+                        {
+                            var db = demo.bricks[e.a];
+                            Burst(new Vector2(e.x, e.y), th.RowColour(db.row, db.col), 14, EffectStyle(0));
+                            Flash(new Vector2(e.x, e.y), th.RowColour(db.row, db.col));
+                        }
+                    }
                 demo.events.Clear();
                 if (demo.cleared || demo.over) demo.Start(Random.Range(1, 30));
             }
@@ -111,11 +121,16 @@ namespace Brickmates
             }
             else Screen.sleepTimeout = SleepTimeout.SystemSetting;
             Particles(dt);
+            TickBubbles(dt);
+            QuickJoinTick(dt);
             toastClock += dt;
         }
 
+        const float PreviewFrac = 0.44f;
+
         void LateUpdate()
         {
+            if (screen == Scr.Editor && ed != null) th = ed;
             cam.backgroundColor = th.bg;
             draw.Clear();
             bool play = screen == Scr.Play;
@@ -134,11 +149,19 @@ namespace Brickmates
             barTop = 140f + safeTop;
             barBot = 150f + safeBot;
             float avail = VH - barTop - barBot;
+            float fieldCenter = barTop + avail * 0.5f;
+            if (screen == Scr.Editor || screen == Scr.Style)
+            {
+                // a small live preview above the editor panel
+                avail = VH * PreviewFrac - safeTop - 20f;
+                fieldCenter = safeTop + 10f + avail * 0.5f;
+            }
             ppu = Mathf.Min(1080f / 9.4f, avail / 16.8f);
             cam.orthographicSize = VH * 0.5f / ppu;
             bool flip = screen == Scr.Play && me == 1;
-            float diff = (barBot - barTop) * 0.5f / ppu;
-            cam.transform.position = new Vector3(0f, flip ? diff : -diff, -5f);
+            float diff = (VH * 0.5f - fieldCenter) / ppu;
+            var sh = shake > 0f ? Random.insideUnitCircle * shake : Vector2.zero;
+            cam.transform.position = new Vector3(sh.x, (flip ? diff : -diff) + sh.y, -5f);
             cam.transform.rotation = Quaternion.Euler(0, 0, flip ? 180f : 0f);
         }
 
@@ -224,6 +247,7 @@ namespace Brickmates
         void StartSolo(int level)
         {
             mode = Mode.Solo; me = 0;
+            pth = null; pcos = BuddyCos;
             sim = new Sim();
             sim.pad[1].ai = true;
             sim.Start(level);
@@ -235,12 +259,13 @@ namespace Brickmates
             mode = Mode.Host; me = 0;
             int lives = sim.lives;
             int[] keep = { sim.score[0], sim.score[1] };
-            if (!keepLives) sim = new Sim();
+            if (!keepLives) { sim = new Sim(); if (!shots) { Award(Achievements.Add("online")); Award(Achievements.Add("hosted")); } }
             sim.remote1 = true;
             sim.pad[1].ai = false;
             sim.Start(level, keepLives ? lives : -1);
             if (keepLives) { sim.score[0] = keep[0]; sim.score[1] = keep[1]; }
             net.Send("S|" + level);
+            net.UpdateInfo(level);
             BeginPlay();
         }
 
@@ -250,6 +275,8 @@ namespace Brickmates
             lastEvSeq = sim.evSeq;
             lastTotal = sim.Total;
             paused = partnerGone = false;
+            lostThisLevel = false;
+            emoteMenu = false;
             particles.Clear(); toasts.Clear();
             screen = Scr.Play;
             Toast(th.levelWord + " " + sim.level + " · " + Level.WorldName(sim.level), 2.2f);
@@ -288,6 +315,7 @@ namespace Brickmates
         void LeaveGame()
         {
             net.Stop();
+            pth = null; pcos = BuddyCos;
             onlineStep = 0;
             mode = Mode.Solo;
             screen = Scr.Title;
@@ -299,7 +327,9 @@ namespace Brickmates
         {
             while (net.Poll(out string m))
             {
-                if (m == "joined") { Sfx.I.Play("catch"); continue; }
+                if (m == "joined") { Sfx.I.Play("catch"); SendLook(); continue; }
+                if (m == "look") { ReadLook(); continue; }
+                if (m.StartsWith("E|")) { Emote(1, m.Substring(2)); continue; }
                 if (m == "left" || m == "lost")
                 {
                     if (screen == Scr.Play && mode == Mode.Host) { partnerGone = true; Sfx.I.Play("lose"); }
@@ -324,6 +354,7 @@ namespace Brickmates
                 if (m.StartsWith("S|"))
                 {
                     int lv = int.Parse(m.Substring(2));
+                    if (screen != Scr.Play && !shots) Award(Achievements.Add("online"));
                     mode = Mode.Guest; me = 1;
                     sim = new Sim();
                     sim.Start(lv);
@@ -355,7 +386,7 @@ namespace Brickmates
                 var b = sim.balls[i];
                 if (i > 0) sb.Append(';');
                 sb.Append(F(b.p.x)).Append(',').Append(F(b.p.y)).Append(',').Append(F(b.v.x)).Append(',').Append(F(b.v.y)).Append(',')
-                  .Append((b.held ? 1 : 0) + (b.super > 0f ? 2 : 0) + (b.holder == 1 ? 4 : 0));
+                  .Append((b.held ? 1 : 0) + (b.super > 0f ? 2 : 0) + (b.holder == 1 ? 4 : 0) + (b.owner == 0 ? 8 : 0) + (b.owner == 1 ? 16 : 0));
             }
             sb.Append('|');
             foreach (var br in sim.bricks)
@@ -373,7 +404,7 @@ namespace Brickmates
             {
                 var e = sim.events[i];
                 if (i > from) sb.Append(';');
-                sb.Append(e.seq).Append(',').Append(e.type).Append(',').Append(F(e.x)).Append(',').Append(F(e.y)).Append(',').Append(e.a);
+                sb.Append(e.seq).Append(',').Append(e.type).Append(',').Append(F(e.x)).Append(',').Append(F(e.y)).Append(',').Append(e.a).Append(',').Append(e.o);
             }
             sb.Append('|').Append(sim.level).Append('|').Append(sim.slowT > 0f ? 1 : 0);
             net.Send(sb.ToString());
@@ -433,7 +464,7 @@ namespace Brickmates
                     var np = new Vector2(Pf(f[0]), Pf(f[1]));
                     b.v = new Vector2(Pf(f[2]), Pf(f[3]));
                     int fl = int.Parse(f[4]);
-                    b.held = (fl & 1) != 0; b.super = (fl & 2) != 0 ? 1f : 0f; b.holder = (fl & 4) != 0 ? 1 : 0;
+                    b.held = (fl & 1) != 0; b.super = (fl & 2) != 0 ? 1f : 0f; b.holder = (fl & 4) != 0 ? 1 : 0; b.owner = (fl & 8) != 0 ? 0 : (fl & 16) != 0 ? 1 : -1;
                     // a little ahead of the snapshot (it is ~50 ms old), blended so the ball doesn't jump
                     if (!b.held) np += b.v * 0.05f;
                     if (!sameCount || b.held || (np - b.p).magnitude > 1.2f) b.p = np;
@@ -468,7 +499,7 @@ namespace Brickmates
                     foreach (var es in p[11].Split(';'))
                     {
                         var f = es.Split(',');
-                        var e = new Ev { seq = int.Parse(f[0]), type = int.Parse(f[1]), x = Pf(f[2]), y = Pf(f[3]), a = int.Parse(f[4]) };
+                        var e = new Ev { seq = int.Parse(f[0]), type = int.Parse(f[1]), x = Pf(f[2]), y = Pf(f[3]), a = int.Parse(f[4]), o = f.Length > 5 ? int.Parse(f[5]) : -1 };
                         maxSeq = Mathf.Max(maxSeq, e.seq);
                         if (lastEvSeq == int.MaxValue) continue;
                         if (e.seq > lastEvSeq) OnEvent(e);
@@ -506,14 +537,22 @@ namespace Brickmates
             {
                 case Ev.PaddleHit:
                     Sfx.I.Play("paddle", 0.9f, 1f + Mathf.Min(sim.chain, 12) * 0.04f);
+                    Flash(pos, A(th.textMe, 0.8f));
                     if (e.a == me) Haptics.Pulse(12);
+                    Award(Achievements.Max("bestchain", sim.chain));
                     break;
-                case Ev.BrickHit: Sfx.I.Play("brick", 0.8f, Random.Range(0.95f, 1.08f)); Burst(pos, BrickColour(e.a), 4); break;
-                case Ev.Break: Sfx.I.Play("break", 0.9f, Random.Range(0.92f, 1.1f)); Burst(pos, BrickColour(e.a), 10); break;
+                case Ev.BrickHit: Sfx.I.Play("brick", 0.8f, Random.Range(0.95f, 1.08f)); Burst(pos, BrickColour(e.a), 5); Flash(pos, new Color(1, 1, 1, 0.6f)); break;
+                case Ev.Break:
+                    Sfx.I.Play("break", 0.9f, Random.Range(0.92f, 1.1f));
+                    Burst(pos, BrickColour(e.a), 16, EffectStyle(e.o)); Flash(pos, BrickColour(e.a)); Shake(0.05f);
+                    Award(Achievements.Add("bricks"));
+                    break;
                 case Ev.Steel: Sfx.I.Play("steel", 0.6f); break;
                 case Ev.TwinArm: Sfx.I.Play("twin", 0.8f); break;
                 case Ev.TwinBreak:
-                    Sfx.I.Play("twinbreak"); Burst(pos + new Vector2(-1f, 0), Color.white, 14); Burst(pos + new Vector2(1f, 0), Color.white, 14);
+                    Sfx.I.Play("twinbreak"); Burst(pos + new Vector2(-1f, 0), Color.white, 18, EffectStyle(e.o)); Burst(pos + new Vector2(1f, 0), Color.white, 18, EffectStyle(e.o)); Shake(0.14f);
+                    Award(Achievements.Add("twins")); Award(Achievements.Add("bricks", 2));
+                    if (mode == Mode.Solo && Random.value < 0.5f) Emote(1, "Nice!");
                     Toast("Twin bricks! +" + (100 * Mathf.Max(1, sim.Mult)), 1.4f);
                     break;
                 case Ev.GiftDrop: Sfx.I.Play("gift", 0.7f); break;
@@ -523,19 +562,27 @@ namespace Brickmates
                     Sfx.I.Play("catch");
                     string what = type == Gift.Wide ? "Wide paddle" : type == Gift.Sticky ? "Sticky paddle: tap to let go" : type == Gift.Slow ? "Slow ball" : type == Gift.Multi ? "Multi ball!" : "+1 life!";
                     Toast(to == me ? what : PartnerName + " got: " + what, 1.6f);
-                    if (to == me) Haptics.Pulse(25);
+                    Burst(pos, Color.white, 10, 2);
+                    if (to == me) { Haptics.Pulse(25); Award(Achievements.Add("gifts")); if (type == Gift.Multi) Award(Achievements.Add("multis")); }
                     break;
                 }
                 case Ev.LifeLost:
                     Sfx.I.Play("lose");
                     Haptics.Pulse(70);
+                    Shake(0.3f);
+                    lostThisLevel = true;
+                    if (mode == Mode.Solo && e.a == 1) Emote(1, "Sorry!");
                     if (sim.lives > 0 && !sim.over) Toast(e.a == me ? "Missed! Tap to serve" : PartnerName + " missed it", 1.6f);
                     break;
-                case Ev.Super: Sfx.I.Play("super"); Toast("SUPER BALL!", 1.4f); Haptics.Pulse(40); break;
-                case Ev.Clear: Sfx.I.Play("clear"); break;
+                case Ev.Super:
+                    Sfx.I.Play("super"); Toast("SUPER BALL!", 1.4f); Haptics.Pulse(40); Shake(0.12f); Burst(pos, th.meterFill, 20, 2);
+                    Award(Achievements.Add("supers"));
+                    if (mode == Mode.Solo && Random.value < 0.5f) Emote(1, "Wow!");
+                    break;
+                case Ev.Clear: Sfx.I.Play("clear"); LevelCleared(); break;
                 case Ev.Over: Sfx.I.Play("over"); break;
-                case Ev.BossHit: Sfx.I.Play("boss", 0.9f); Burst(pos, th.rows[0], 5); break;
-                case Ev.BossDown: Sfx.I.Play("twinbreak"); Burst(new Vector2(sim.bossX, 0), th.rows[0], 30); break;
+                case Ev.BossHit: Sfx.I.Play("boss", 0.9f); Burst(pos, th.RowColour(2, 0), 8, EffectStyle(e.o)); Flash(pos, Color.white); Shake(0.1f); break;
+                case Ev.BossDown: Sfx.I.Play("twinbreak"); Burst(new Vector2(sim.bossX, 0), th.RowColour(2, 0), 40, 6); Shake(0.35f); Award(Achievements.Add("bosses")); break;
                 case Ev.Wall: Sfx.I.Play("wall", 0.6f); break;
             }
         }
@@ -555,6 +602,7 @@ namespace Brickmates
                 wasCleared = sim.cleared;
             }
             else { gained = sim.pointsGained; sim.pointsGained = 0; }
+            AfterPoints(gained);
             if (gained <= 0 || shots) return;
             Save.Points += gained;
             if (sim.Total > Save.Best) Save.Best = sim.Total;
@@ -562,6 +610,7 @@ namespace Brickmates
             {
                 var t = Theme.All[Theme.IndexOf(Festival.Current)];
                 Toast(t.name + " theme unlocked for good!", 3f);
+                Award(Achievements.Add("events"));
                 Sfx.I.Play("clear");
             }
         }
@@ -577,17 +626,31 @@ namespace Brickmates
         }
 
         // ------------------------------------------------------------------ particles
-        struct Part { public Vector2 p, v; public float life, max, size; public Color c; }
+        struct Part { public Vector2 p, v; public float life, max, size, rot, spin; public Color c; public int style; }
         readonly List<Part> particles = new List<Part>();
 
-        void Burst(Vector2 at, Color c, int n)
+        /// <summary>style: 0 pieces, 1 confetti, 2 stars, 3 hearts, 4 sparks, 5 bubbles, 6 fireworks, 7 ring flash.</summary>
+        void Burst(Vector2 at, Color c, int n, int style = 0)
         {
-            for (int i = 0; i < n && particles.Count < 300; i++)
+            if (style == 6) n *= 2;
+            for (int i = 0; i < n && particles.Count < 420; i++)
             {
-                float a = Random.Range(0f, Mathf.PI * 2f), s = Random.Range(1.5f, 5f);
-                particles.Add(new Part { p = at + Random.insideUnitCircle * 0.2f, v = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * s, life = 0f, max = Random.Range(0.35f, 0.7f), size = Random.Range(0.04f, 0.09f), c = c });
+                float a = Random.Range(0f, Mathf.PI * 2f), sp = Random.Range(1.5f, 5.5f) * (style == 4 || style == 6 ? 1.6f : 1f);
+                var col = c;
+                if (style == 1 || style == 6) col = Color.HSVToRGB(Random.value, 0.7f, 1f);
+                if (style == 3) col = Color.Lerp(new Color(1f, 0.3f, 0.5f), Color.white, Random.Range(0f, 0.3f));
+                if (style == 2) col = Color.Lerp(new Color(1f, 0.85f, 0.3f), Color.white, Random.Range(0f, 0.5f));
+                if (style == 5) col = Color.Lerp(c, Color.white, 0.6f);
+                particles.Add(new Part
+                {
+                    p = at + Random.insideUnitCircle * 0.2f, v = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * sp,
+                    life = 0f, max = Random.Range(0.4f, 0.8f) * (style == 6 ? 1.4f : 1f), size = Random.Range(0.045f, 0.1f),
+                    rot = Random.Range(0f, 360f), spin = Random.Range(-500f, 500f), c = col, style = style,
+                });
             }
         }
+
+        void Flash(Vector2 at, Color c) => particles.Add(new Part { p = at, life = 0f, max = 0.35f, c = c, style = 7 });
 
         void Particles(float dt)
         {
@@ -595,7 +658,27 @@ namespace Brickmates
             {
                 var q = particles[i];
                 q.life += dt; q.p += q.v * dt; q.v *= 1f - 3f * dt;
+                if (q.style == 5) q.v += new Vector2(0f, 1.2f) * dt;
                 if (q.life >= q.max) particles.RemoveAt(i); else particles[i] = q;
+            }
+            shake = Mathf.MoveTowards(shake, 0f, dt * 1.2f);
+        }
+
+        float shake;
+        void Shake(float a) { shake = Mathf.Min(0.35f, Mathf.Max(shake, a)); }
+
+        int EffectStyle(int owner)
+        {
+            string id = owner == me || (screen != Scr.Play) ? Cos.Equipped(Cos.Effect) : mode == Mode.Solo ? "fx_squares" : Pc(1);
+            switch (id)
+            {
+                case "fx_confetti": return 1;
+                case "fx_stars": return 2;
+                case "fx_hearts": return 3;
+                case "fx_sparks": return 4;
+                case "fx_bubbles": return 5;
+                case "fx_fireworks": return 6;
+                default: return 0;
             }
         }
     }
