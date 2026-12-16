@@ -152,7 +152,7 @@ namespace Brickmates
             draw.Shape(at, half * 0.84f, A(c, alpha, true), Draw.SEllipse, 0f, 0f, 0f, Pat.None, 0.3f, default, Up, 1.2f);
             if (Mathf.Abs(flip) > 0.35f && alpha > 0.05f)
             {
-                GiftSymbol(type, at, r * 0.62f * new Vector2(Mathf.Abs(flip), 1f).x, c);
+                GiftSymbol(type, at, r * 0.7f * Mathf.Abs(flip), c);
                 // glint
                 draw.Soft(at + V(-r * 0.4f, r * 0.45f), Vector2.one * r * 0.28f, new Color(1f, 1f, 1f, 0.8f * alpha));
             }

@@ -93,7 +93,7 @@ namespace Brickmates
             foreach (var g in s.gifts)
             {
                 float bob = Mathf.Sin(time * 6f + g.p.x) * 0.03f;
-                GiftCoin(g.type, g.p + new Vector2(0f, bob), 0.36f, 1f, 0.8f + 0.2f * Mathf.Cos(time * 4f + g.p.x * 3f), true);
+                GiftCoin(g.type, g.p + new Vector2(0f, bob), 0.38f, 1f, 0.92f + 0.08f * Mathf.Cos(time * 4f + g.p.x * 3f), true);
             }
 
             // paddles
@@ -798,16 +798,22 @@ namespace Brickmates
             var col = steel ? SteelCol : t.RowColour(b.row, b.col);
             var sideSrc = steel ? SteelCol : (t.bFixedFill.a > 0f ? t.bFixedFill : col);
             // the sides: a few darker copies from the base up to the top face
-            var dv = new Vector2(-b.x * 0.018f, -b.y * 0.03f) + V(0f, -0.2f);
-            var sTop = Mul(sideSrc, light ? 0.74f : 0.58f); sTop.a = fa;
-            var sBase = Mul(sideSrc, light ? 0.5f : 0.3f); sBase.a = fa;
-            for (int i = 5; i >= 1; i--)
+            // (round bricks - eggs, pumpkins, lanterns - stay round: no straight sides)
+            bool block = steel || t.bShape == BrickShape.Rect || t.bShape == BrickShape.Heart;
+            if (block)
             {
-                float k = i / 5f;
-                draw.Shape(pos + dv * k, hz, Color.Lerp(sTop, sBase, k), shp, rad * S, rot: prot);
+                var dv = new Vector2(-b.x * 0.018f, -b.y * 0.03f) + V(0f, -0.2f);
+                var sTop = Mul(sideSrc, light ? 0.74f : 0.58f); sTop.a = fa;
+                var sBase = Mul(sideSrc, light ? 0.5f : 0.3f); sBase.a = fa;
+                for (int i = 5; i >= 1; i--)
+                {
+                    float k = i / 5f;
+                    draw.Shape(pos + dv * k, hz, Color.Lerp(sTop, sBase, k), shp, rad * S, rot: prot);
+                }
+                // a dark edge where the top meets the sides
+                draw.Shape(pos, hz + Vector2.one * 0.014f, A(Black, 0.4f * fa, true), shp, rad * S + 0.014f, rot: prot);
             }
-            // a dark edge where the top meets the sides
-            draw.Shape(pos, hz + Vector2.one * 0.014f, A(Black, 0.4f * fa, true), shp, rad * S + 0.014f, rot: prot);
+            else draw.Shape(pos + V(0.03f, -0.07f), hz * 0.98f, A(Black, (light ? 0.18f : 0.3f) * fa, true), shp, rad * S, 0f, 0.05f, rot: prot);
 
             float sh = t.shade;
             if (steel)
@@ -886,20 +892,21 @@ namespace Brickmates
                 }
                 // one light per hit left
                 int n = Mathf.Clamp(b.maxHp, 2, 4);
-                float gap = 0.17f * S, x0 = -(n - 1) * gap * 0.5f;
+                float gap = 0.19f * S, x0 = -(n - 1) * gap * 0.5f;
                 for (int i = 0; i < n; i++)
                 {
                     var gp = pos + V(x0 + i * gap, 0f);
                     if (i < b.hp)
                     {
                         float tw = 0.85f + 0.15f * Mathf.Sin(time * 5f + i + b.col);
-                        draw.Soft(gp, Vector2.one * 0.13f * S, new Color(1f, 0.95f, 0.7f, 0.55f * tw * fa));
-                        draw.Shape(gp, Vector2.one * 0.048f * S, new Color(1f, 0.95f, 0.72f, fa), Draw.SRect, 0.048f * S, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                        draw.Soft(gp, Vector2.one * 0.17f * S, new Color(1f, 0.95f, 0.7f, 0.6f * tw * fa));
+                        draw.Circle(gp + V(0f, -0.012f), 0.068f * S, A(Black, 0.35f * fa, true));
+                        draw.Shape(gp, Vector2.one * 0.064f * S, new Color(1f, 0.95f, 0.72f, fa), Draw.SRect, 0.064f * S, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
                     }
                     else
                     {
-                        draw.Circle(gp, 0.044f * S, A(Black, 0.45f * fa, true));
-                        draw.Circle(gp + V(0f, -0.012f), 0.03f * S, new Color(1f, 1f, 1f, 0.08f * fa));
+                        draw.Circle(gp, 0.058f * S, A(Black, 0.5f * fa, true));
+                        draw.Circle(gp + V(0f, -0.016f), 0.04f * S, new Color(1f, 1f, 1f, 0.08f * fa));
                     }
                 }
                 // cracks grow with each hit
@@ -914,10 +921,10 @@ namespace Brickmates
                         var p0 = q;
                         for (int seg = 0; seg < 3; seg++)
                         {
-                            var p1 = p0 + new Vector2(Mathf.Cos(ang) * 0.09f, Mathf.Sin(ang) * 0.05f) * S;
+                            var p1 = p0 + new Vector2(Mathf.Cos(ang) * 0.075f, Mathf.Sin(ang) * 0.045f) * S;
                             p1.x = Mathf.Clamp(p1.x, pos.x - hz.x + 0.03f, pos.x + hz.x - 0.03f);
                             p1.y = Mathf.Clamp(p1.y, pos.y - hz.y + 0.03f, pos.y + hz.y - 0.03f);
-                            draw.Line(p0, p1, 0.022f, A(Black, 0.55f * fa, true));
+                            draw.Line(p0, p1, 0.02f, A(Black, 0.42f * fa, true));
                             p0 = p1;
                             ang += (Hs(seed + 7 + arm * 3 + seg) - 0.5f) * 1.4f;
                         }
