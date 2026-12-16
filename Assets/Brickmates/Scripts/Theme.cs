@@ -1,0 +1,249 @@
+using UnityEngine;
+
+namespace Brickmates
+{
+    public enum BrickShape { Rect, Heart, Egg, Pumpkin, Lantern }
+    public enum Pat { None = 0, Diag = 1, Ribbon = 2, HStripes = 3, VStripes = 4, Bevel = 5, Beach = 6, Shade = 7, Face = 8 }
+    public enum BallStyle { Plain, Glow, Ring, Outline, Square, Pearl, Ghost, Beach, Coin }
+    public enum LifeIcon { Dot, Heart, Star, Egg, Flame, Coin, Pumpkin, Pearl }
+    public enum Deco { None, Frame, Ruled, Bubbles, Lava, Snow, Grass, Moon, SunSand }
+
+    /// <summary>One look for the whole game (colours, shapes, fonts). Each player picks their own.</summary>
+    public class Theme
+    {
+        public string id, name, font, levelWord = "Level";
+        public Fest fest = Fest.None;
+        public Color bg, hudMe, hudPartner, lineMe, linePartner;
+        public float lineW;
+        public Color textMe, textPartner, dim, meterBg, meterFill;
+        public Color[] rows;
+        public bool cellColours;               // colour by (row + column) instead of by row
+
+        public BrickShape bShape = BrickShape.Rect;
+        public float bRadius = 0.08f, bBorderW, bGlow, bPatScale = 0.3f;
+        public Color bBorder;
+        public Color bFixedFill;               // a > 0: every brick this colour, row colour goes to the border and glow
+        public Pat bPat = Pat.None;
+        public Color bPatCol = Color.white;
+        public bool bTilt;
+
+        public Color padMe, padPartner, padPatCol = Color.white, padBorder, padFixedFill;
+        public float padH = 0.13f, padRadius = 1f, padGlow, padBorderW, padPatScale = 0.3f;
+        public Pat padPat = Pat.None;
+        public bool padTilt;
+
+        public BallStyle ball = BallStyle.Plain;
+        public Color ballCol = Color.white, ball2 = Color.white;
+
+        public Color giftBg, giftText, giftBorder;
+        public bool giftSquare;
+        public LifeIcon life = LifeIcon.Dot;
+        public Color lifeCol;
+        public Deco deco = Deco.None;
+        public Color decoCol, decoCol2;
+
+        public Color RowColour(int row, int col) => rows[((cellColours ? row + col : row) % rows.Length + rows.Length) % rows.Length];
+
+        static Color H(string h)
+        {
+            ColorUtility.TryParseHtmlString(h[0] == '#' ? h : "#" + h, out var c);
+            return c;
+        }
+        static Color H(string h, float a) { var c = H(h); c.a = a; return c; }
+        static Color[] Hs(params string[] h) { var r = new Color[h.Length]; for (int i = 0; i < h.Length; i++) r[i] = H(h[i]); return r; }
+
+        public bool Usable => fest == Fest.None || Save.EventThemeOwned(fest) || Festival.Current == fest;
+
+        public static readonly Theme[] All =
+        {
+            new Theme
+            {
+                id = "neon", name = "Neon glow", font = "Orbitron", levelWord = "LVL",
+                bg = H("0A0A18"), hudMe = H("0A0A18"), hudPartner = H("0A0A18"), lineMe = H("2A2950"), linePartner = H("2A2950"), lineW = 3,
+                textMe = H("22E3FF"), textPartner = H("FF4FD0"), dim = H("A9A6D9"), meterBg = H("24234A"), meterFill = H("FFD84F"),
+                rows = Hs("FF4FD0", "B25CFF", "5C7CFF", "22E3FF", "7CFF6B", "FFD84F"),
+                bRadius = 0.06f, bGlow = 0.2f,
+                padMe = H("22E3FF"), padPartner = H("FF4FD0"), padH = 0.1f, padGlow = 0.35f,
+                ball = BallStyle.Glow, ballCol = Color.white, ball2 = H("22E3FF"),
+                giftBg = H("0A0A18"), giftText = H("7CFF6B"), giftBorder = H("7CFF6B"),
+                life = LifeIcon.Dot, lifeCol = H("FF4F6E"),
+            },
+            new Theme
+            {
+                id = "pastel", name = "Cute pastel", font = "Baloo2",
+                bg = H("FFF6EC"), hudMe = H("E2F5EC"), hudPartner = H("FFE7D6"),
+                textMe = H("2F7A5A"), textPartner = H("C2562B"), dim = H("6E5A7E"), meterBg = H("FFFFFF"), meterFill = H("F7C948"),
+                rows = Hs("F7B2C4", "C9B6F2", "A8C8F7", "9FE0D0", "C8E89A", "FFD98A"),
+                bRadius = 0.17f, bPat = Pat.Shade, bPatScale = 0.07f, bPatCol = H("3B2E4A"),
+                padMe = H("8FD9B6"), padPartner = H("FFB38A"), padH = 0.17f, padPat = Pat.Face, padPatCol = H("3B2E4A"),
+                ball = BallStyle.Ring, ballCol = Color.white, ball2 = H("3B2E4A"),
+                giftBg = Color.white, giftText = H("2F7A5A"), giftBorder = H("8FD9B6"),
+                life = LifeIcon.Heart, lifeCol = H("F28CA8"),
+            },
+            new Theme
+            {
+                id = "pixel", name = "Pixel retro", font = "PressStart2P", levelWord = "LV",
+                bg = H("1C1A2E"), hudMe = H("2A2744"), hudPartner = H("2A2744"),
+                textMe = H("4AC8FF"), textPartner = H("FF7A9C"), dim = H("B9B4D6"), meterBg = H("4A4668"), meterFill = H("FFCD4A"),
+                rows = Hs("E8455A", "F08A3E", "F2C94C", "4FBF6B", "3E8EDE", "8A5ED6"),
+                bRadius = 0f, bPat = Pat.Bevel, bPatScale = 0.07f,
+                padMe = H("4AC8FF"), padPartner = H("FF7A9C"), padH = 0.15f, padRadius = 0f, padPat = Pat.Bevel, padPatScale = 0.06f,
+                ball = BallStyle.Square, ballCol = H("F4F1E8"),
+                giftBg = H("3FBF6B"), giftText = H("0F2A18"), giftSquare = true,
+                life = LifeIcon.Heart, lifeCol = H("FF5A6E"),
+                deco = Deco.Frame, decoCol = H("3E3A5E"),
+            },
+            new Theme
+            {
+                id = "notebook", name = "Notebook doodle", font = "PatrickHand", levelWord = "page",
+                bg = H("FBF8EF"), hudMe = H("FBF8EF"), hudPartner = H("FBF8EF"), lineMe = H("C9D7EE"), linePartner = H("C9D7EE"), lineW = 3,
+                textMe = H("1F6B8A"), textPartner = H("B3402F"), dim = H("4A5680"), meterBg = H("E6E1D3"), meterFill = H("2B3A67"),
+                rows = Hs("F6B9A8", "F9D88B", "C5E3A6", "A8D8E8", "C9B8E8", "F5C2D8"),
+                bRadius = 0.08f, bBorderW = 0.045f, bBorder = H("2B3A67"), bTilt = true,
+                padMe = H("A8D8E8"), padPartner = H("F6B9A8"), padH = 0.16f, padRadius = 0.12f, padBorderW = 0.05f, padBorder = H("2B3A67"), padTilt = true,
+                ball = BallStyle.Outline, ballCol = H("FFE27A"), ball2 = H("2B3A67"),
+                giftBg = H("FBF8EF"), giftText = H("2E6E47"), giftBorder = H("3C8A5A"),
+                life = LifeIcon.Heart, lifeCol = H("F2A0A0"),
+                deco = Deco.Ruled, decoCol = H("C9D7EE"), decoCol2 = H("E8A0A0"),
+            },
+            new Theme
+            {
+                id = "ocean", name = "Deep ocean", font = "Fredoka", levelWord = "Depth",
+                bg = H("062C45"), hudMe = H("04223A"), hudPartner = H("04223A"),
+                textMe = H("7FE3E0"), textPartner = H("FF9E7A"), dim = H("9CC9DD"), meterBg = H("0D3D5C"), meterFill = H("FFD66B"),
+                rows = Hs("FF7A8A", "FF9E7A", "FFC46B", "6BE3B5", "5CC8F0", "B49CFF"),
+                bRadius = 0.2f, bPat = Pat.Shade, bPatScale = 0.07f, bPatCol = H("000000"),
+                padMe = H("7FE3E0"), padPartner = H("FF9E7A"), padH = 0.16f, padBorderW = 0.04f, padBorder = H("FFFFFF", 0.6f),
+                ball = BallStyle.Pearl, ballCol = H("F4F0FF"), ball2 = H("C9C2E8"),
+                giftBg = H("0B3A52"), giftText = H("7FE3E0"), giftBorder = H("7FE3E0"),
+                life = LifeIcon.Pearl, lifeCol = H("F4F0FF"),
+                deco = Deco.Bubbles, decoCol = H("B4F0FF", 0.45f),
+            },
+            new Theme
+            {
+                id = "candy", name = "Candy shop", font = "LilitaOne", levelWord = "Jar",
+                bg = H("3A2320"), hudMe = H("2A1816"), hudPartner = H("2A1816"), lineMe = H("5EC8FF"), linePartner = H("FF6FA8"), lineW = 4,
+                textMe = H("7FD4FF"), textPartner = H("FF8FBF"), dim = H("E8CFC0"), meterBg = H("4E302B"), meterFill = H("FFE066"),
+                rows = Hs("FF5C7A", "FF9F45", "FFE066", "7EE0A3", "5EC8FF", "C38BFF"),
+                bRadius = 0.1f, bPat = Pat.Diag, bPatScale = 0.3f, bPatCol = H("FFFFFF", 0.45f),
+                padMe = H("5EC8FF"), padPartner = H("FF6FA8"), padH = 0.15f, padPat = Pat.VStripes, padPatScale = 0.32f, padPatCol = Color.white,
+                ball = BallStyle.Outline, ballCol = H("FFE066"), ball2 = Color.white,
+                giftBg = H("7EE0A3"), giftText = H("1F4A30"),
+                life = LifeIcon.Dot, lifeCol = H("FF5C7A"),
+            },
+            new Theme
+            {
+                id = "lava", name = "Lava cave", font = "Bungee", levelWord = "CAVE",
+                bg = H("160C0A"), hudMe = H("221310"), hudPartner = H("221310"),
+                textMe = H("FF8A3D"), textPartner = H("FFB03D"), dim = H("C9A898"), meterBg = H("3A2620"), meterFill = H("FFD25C"),
+                rows = Hs("FF3B1F", "FF6A1F", "FF8A3D", "FFB03D", "FFD25C", "FFE9A0"),
+                bRadius = 0.08f, bFixedFill = H("2E2626"), bBorderW = 0.05f, bGlow = 0.16f,
+                padMe = H("FF6A1F"), padPartner = H("FFB03D"), padFixedFill = H("2B2B33"), padH = 0.14f, padRadius = 0.08f, padBorderW = 0.05f, padGlow = 0.25f,
+                ball = BallStyle.Glow, ballCol = H("FFD25C"), ball2 = H("FF6A1F"),
+                giftBg = H("3A2A12"), giftText = H("FFD25C"), giftBorder = H("FFD25C"),
+                life = LifeIcon.Flame, lifeCol = H("FF6A1F"),
+                deco = Deco.Lava, decoCol = H("3A130A"), decoCol2 = H("FF6A1F"),
+            },
+            // ---- seasonal event themes ----
+            new Theme
+            {
+                id = "christmas", name = "Christmas", font = "MountainsOfChristmas", fest = Fest.Christmas,
+                bg = H("0D2A22"), hudMe = H("0A2019"), hudPartner = H("0A2019"), lineMe = H("1E8A4C"), linePartner = H("C8202F"), lineW = 4,
+                textMe = H("8EE3A8"), textPartner = H("FF7A85"), dim = H("CFE3D8"), meterBg = H("143A2E"), meterFill = H("FFE9A0"),
+                rows = Hs("C8202F", "1E8A4C", "2F6FD6", "C8202F", "1E8A4C", "8A3FC8"), cellColours = true,
+                bRadius = 0.04f, bPat = Pat.Ribbon, bPatCol = H("FFE9A0"),
+                padMe = H("1E8A4C"), padPartner = H("C8202F"), padH = 0.15f, padPat = Pat.Diag, padPatScale = 0.36f, padPatCol = Color.white,
+                ball = BallStyle.Pearl, ballCol = Color.white, ball2 = H("CFE0EA"),
+                giftBg = H("FFE9A0"), giftText = H("5A3B00"),
+                life = LifeIcon.Star, lifeCol = H("FFE9A0"),
+                deco = Deco.Snow, decoCol = H("FFFFFF", 0.7f),
+            },
+            new Theme
+            {
+                id = "easter", name = "Orthodox Easter", font = "Nunito", fest = Fest.Easter,
+                bg = H("EEF6E4"), hudMe = H("FBE9D9"), hudPartner = H("FBE9D9"),
+                textMe = H("2F6B1F"), textPartner = H("A8202C"), dim = H("6B5A48"), meterBg = H("FFFFFF"), meterFill = H("E8B33A"),
+                rows = Hs("C8202F"),
+                bShape = BrickShape.Egg,
+                padMe = H("B07A45"), padPartner = H("9A6A3A"), padH = 0.17f, padRadius = 0.5f, padPat = Pat.VStripes, padPatScale = 0.3f, padPatCol = H("C99560"),
+                ball = BallStyle.Outline, ballCol = H("FFD84A"), ball2 = Color.white,
+                giftBg = Color.white, giftText = H("2F6B1F"), giftBorder = H("6AA84F"),
+                life = LifeIcon.Egg, lifeCol = H("C8202F"),
+                deco = Deco.Grass, decoCol = H("9CCB6B"), decoCol2 = H("B6DC8A"),
+            },
+            new Theme
+            {
+                id = "valentine", name = "Valentine's", font = "Pacifico", fest = Fest.Valentine,
+                bg = H("3A0E22"), hudMe = H("2A0918"), hudPartner = H("2A0918"),
+                textMe = H("FF7A8F"), textPartner = H("FF8FB0"), dim = H("E6B8C8"), meterBg = H("4A1430"), meterFill = H("FFD27A"),
+                rows = Hs("E8364F", "FF5C8A", "FF8FB0", "FFB3C8", "F06292", "C2185B"),
+                bShape = BrickShape.Heart,
+                padMe = H("E8364F"), padPartner = H("FF8FB0"), padH = 0.14f, padGlow = 0.3f,
+                ball = BallStyle.Glow, ballCol = Color.white, ball2 = H("FF8FB0"),
+                giftBg = H("FFE6EE"), giftText = H("8A1E44"),
+                life = LifeIcon.Heart, lifeCol = H("FF4F6E"),
+            },
+            new Theme
+            {
+                id = "halloween", name = "Halloween", font = "Creepster", fest = Fest.Halloween, levelWord = "NIGHT",
+                bg = H("1A1028"), hudMe = H("120A1C"), hudPartner = H("120A1C"),
+                textMe = H("FF9A3D"), textPartner = H("B98CFF"), dim = H("C9B8DD"), meterBg = H("2A1A3A"), meterFill = H("8EE39E"),
+                rows = Hs("FF8A1F", "FF6A00", "8A4FE0", "FF8A1F", "3FAF5A", "FF6A00"),
+                bShape = BrickShape.Pumpkin,
+                padMe = H("FF8A1F"), padPartner = H("8A4FE0"), padH = 0.13f, padGlow = 0.35f,
+                ball = BallStyle.Ghost, ballCol = H("F3F0FF"), ball2 = H("1A1028"),
+                giftBg = H("3FAF5A"), giftText = H("0E2A15"),
+                life = LifeIcon.Pumpkin, lifeCol = H("FF8A1F"),
+                deco = Deco.Moon, decoCol = H("F4E9B8"),
+            },
+            new Theme
+            {
+                id = "lunar", name = "Chinese New Year", font = "Fredoka", fest = Fest.LunarNewYear,
+                bg = H("8C1414"), hudMe = H("6E0E0E"), hudPartner = H("6E0E0E"), lineMe = H("E8B33A"), linePartner = H("E8B33A"), lineW = 4,
+                textMe = H("FFD35C"), textPartner = H("FFE79A"), dim = H("F3D9B0"), meterBg = H("5A0A0A"), meterFill = H("FFD35C"),
+                rows = Hs("E0201E", "FF4A2A", "E0201E", "FF7A1F", "E0201E", "FFB01F"),
+                bShape = BrickShape.Lantern, bBorderW = 0.03f, bBorder = H("E8B33A"),
+                padMe = H("E8B33A"), padPartner = H("D89A20"), padH = 0.14f, padRadius = 0.06f, padBorderW = 0.04f, padBorder = H("FFE79A"),
+                ball = BallStyle.Coin, ballCol = H("FFD35C"), ball2 = H("8C1414"),
+                giftBg = H("FFD35C"), giftText = H("6E0E0E"), giftSquare = true,
+                life = LifeIcon.Coin, lifeCol = H("FFD35C"),
+            },
+            new Theme
+            {
+                id = "summer", name = "Summer", font = "Chewy", fest = Fest.Summer, levelWord = "Beach",
+                bg = H("8ED6F2"), hudMe = Color.white, hudPartner = Color.white,
+                textMe = H("0B6BA8"), textPartner = H("D6402A"), dim = H("3E5C68"), meterBg = H("DDEFF7"), meterFill = H("FFC21A"),
+                rows = Hs("FF5A5A", "FF9F45", "FFD84A", "4CCB8F", "3FA9F5", "B07CF0"),
+                bRadius = 0.14f, bBorderW = 0.05f, bBorder = Color.white,
+                padMe = H("3FA9F5"), padPartner = H("FF7A59"), padH = 0.16f, padPat = Pat.Ribbon, padPatCol = Color.white,
+                ball = BallStyle.Beach, ballCol = H("FF5A5A"), ball2 = H("3FA9F5"),
+                giftBg = Color.white, giftText = H("0B6B4A"),
+                life = LifeIcon.Star, lifeCol = H("FF7A59"),
+                deco = Deco.SunSand, decoCol = H("FFD84A"), decoCol2 = H("F2D79B"),
+            },
+        };
+
+        public static int IndexOf(Fest f)
+        {
+            for (int i = 0; i < All.Length; i++) if (All[i].fest == f) return i;
+            return -1;
+        }
+
+        /// <summary>The theme to use now: the saved one, unless it is an event theme you can no longer use.</summary>
+        public static Theme Current
+        {
+            get
+            {
+                int i = Save.Theme;
+                if (i < 0 || i >= All.Length || !All[i].Usable) i = 0;
+                return All[i];
+            }
+        }
+
+        /// <summary>Easter eggs: mostly dyed red, a few painted with stripes.</summary>
+        public static readonly Color[,] EasterFancy =
+        {
+            { H("C8202F"), H("FFD84A") }, { H("6AA84F"), Color.white }, { H("7A9CE0"), Color.white },
+        };
+    }
+}
