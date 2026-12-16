@@ -730,7 +730,7 @@ namespace Brickmates
             "Bricks you break sometimes drop a power-up, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, gift magnet, or a nasty shrink.",
             "Lives are always 3. A shield behind your paddle can save one miss, but nothing gives extra lives.",
             "Hit the ball in turns (you, mate, you...) to build the combo: up to x5 points. Fill the meter for a super ball that smashes through bricks.",
-            "Twin bricks are linked by a line: hit both within 1.5 seconds. Double-ringed bricks take two hits; grey steel never breaks.",
+            "Double-ringed bricks take two hits. Grey steel bricks never break, and you don't need to break them to clear a level.",
             "Every 10th level has a boss. Online, your half of the field shows your theme and your mate's half shows theirs.",
             "Seasonal events (Christmas, Chinese New Year, Valentine's, Easter, Summer, Halloween) each have 15 rewards on a points track: the event theme and 14 cosmetics.",
             "Earn gold by clearing levels and scoring points, and from awards. Spend it in STYLE on ball trails, break effects, paddles and emotes.",

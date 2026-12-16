@@ -95,21 +95,6 @@ namespace Brickmates
                     list.Add(Make(c, top - r * CellH, r * 6 / R, kind));
                 }
 
-            // twins: mirror pairs on one row, hit both within 1.5 s to break them
-            int twins = level >= 3 ? Mathf.Min(4, 1 + level / 8) : 0;
-            var used = new HashSet<int>();
-            for (int t = 0, tries = 0; t < twins && tries < 60; tries++)
-            {
-                int k = Hash(t, tries, level) % list.Count;
-                var b = list[k];
-                if (b.col >= Cols / 2 || b.kind == Brick.Steel || used.Contains(k)) continue;
-                int j = list.FindIndex(o => o.col == Cols - 1 - b.col && Mathf.Abs(o.y - b.y) < 0.01f);
-                if (j < 0 || used.Contains(j) || list[j].kind == Brick.Steel || Mathf.Abs(b.col - list[j].col) < 2) continue;
-                b.kind = Brick.Twin; b.hp = 1; b.twin = j;
-                list[j].kind = Brick.Twin; list[j].hp = 1; list[j].twin = k;
-                used.Add(k); used.Add(j);
-                t++;
-            }
             // keep the row colours, but never let a world look the same twice
             foreach (var b in list) b.row = (b.row + world) % 6;
             return list;
