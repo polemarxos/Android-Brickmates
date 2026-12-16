@@ -92,7 +92,7 @@ jobs:
           feed = {
               "versionCode": int(os.environ["CODE"]),
               "versionName": os.environ["VER"],
-              "apk": "https://github.com/polemarxos/Brickmates/releases/download/v%s-build%s/Brickmates.apk" % (os.environ["VER"], os.environ["CODE"]),
+              "apk": "https://github.com/polemarxos/Android-Brickmates/releases/download/v%s-build%s/Brickmates.apk" % (os.environ["VER"], os.environ["CODE"]),
           }
           open("feed.json", "w").write(json.dumps(feed) + "\n")
           PY

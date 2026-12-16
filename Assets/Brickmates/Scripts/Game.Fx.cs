@@ -221,7 +221,7 @@ namespace Brickmates
                 var bc = at + V(0f, -r - 12f / ppu);
                 draw.Shape(bc, new Vector2(bw, bh), new Color(1f, 1f, 1f, 0.15f), Draw.SRect, bh);
                 float fw = bw * chipFrac[i];
-                if (fw > 0.001f) draw.Shape(bc + V(fw - bw, 0f), new Vector2(fw, bh), A(Color.Lerp(GiftCol[type], Color.white, 0.25f), blink, true), Draw.SRect, Mathf.Min(bh, fw));
+                if (fw > 0.001f) draw.Shape(bc + V(fw - bw, 0f), new Vector2(fw, bh), A(Color.Lerp(GiftCol[type], Color.white, type == Gift.Bomb ? 0.6f : 0.3f), blink, true), Draw.SRect, Mathf.Min(bh, fw));
             }
         }
 
