@@ -15,7 +15,7 @@ namespace Brickmates
         void Awake()
         {
             I = this;
-            src = new AudioSource[10];
+            src = new AudioSource[16];
             for (int i = 0; i < src.Length; i++) { src[i] = gameObject.AddComponent<AudioSource>(); src[i].playOnAwake = false; }
             Make("paddle", 0.09f, (t, k) => Sq(t, 330f + 140f * (1f - k)) * Env(k, 0.01f) * 0.45f);
             Make("brick", 0.07f, (t, k) => Tri(t, 720f) * Env(k, 0.005f) * 0.5f);
@@ -32,6 +32,28 @@ namespace Brickmates
             Make("boss", 0.2f, (t, k) => (Sin(t, 110f - 40f * k) + Noise() * 0.3f) * Env(k, 0.003f) * 0.6f);
             Make("wall", 0.04f, (t, k) => Tri(t, 520f) * Env(k, 0.003f) * 0.18f);
             Make("click", 0.05f, (t, k) => Sin(t, 900f) * Env(k, 0.003f) * 0.3f);
+            // sounds for the animations
+            Make("chip", 0.07f, (t, k) => (Noise() * Mathf.Pow(1f - k, 3f) * 0.7f + Tri(t, 1500f - 500f * k) * 0.3f) * Env(k, 0.002f) * 0.5f);
+            Make("shards", 0.32f, (t, k) =>
+                (Sin(t, 2637f) * Mathf.Pow(1f - Mathf.Clamp01(k * 2.2f), 2f) + Sin(t, 3322f) * Mathf.Pow(1f - Mathf.Clamp01((k - 0.15f) * 2.5f), 2f) * (k > 0.15f ? 1f : 0f)
+                 + Sin(t, 4186f) * Mathf.Pow(1f - Mathf.Clamp01((k - 0.3f) * 3f), 2f) * (k > 0.3f ? 1f : 0f)) * 0.22f + Noise() * 0.08f * Mathf.Pow(1f - k, 4f));
+            Make("clang", 0.5f, (t, k) => (Sin(t, 523f) * 0.5f + Sin(t, 1410f) * 0.4f + Sin(t, 2180f) * 0.3f + Sin(t, 3020f) * 0.2f) * Mathf.Pow(1f - k, 2.2f) * Mathf.Min(1f, k * 400f) * 0.32f
+                + Noise() * Mathf.Pow(1f - k, 30f) * 0.4f);
+            Make("boing", 0.13f, (t, k) => Sin(t, 180f + 160f * k + Mathf.Sin(t * 90f) * 12f) * Env(k, 0.005f) * 0.5f);
+            Make("land", 0.1f, (t, k) => (Sin(t, 150f - 70f * k) * 0.8f + Noise() * 0.25f * Mathf.Pow(1f - k, 4f)) * Env(k, 0.003f) * 0.6f);
+            {
+                float lp = 0f;
+                Make("whoosh", 0.6f, (t, k) => { float c = 0.02f + 0.25f * Mathf.Sin(k * Mathf.PI); lp += (Noise() - lp) * c; return lp * Mathf.Sin(k * Mathf.PI) * 1.4f; });
+            }
+            {
+                float lp = 0f;
+                Make("boom", 0.8f, (t, k) => { lp += (Noise() - lp) * 0.06f; return (Sin(t, 75f - 40f * k) * 0.8f + lp * 1.6f) * Env(k, 0.002f) * 0.75f; });
+            }
+            Make("slowmo", 0.55f, (t, k) => Sin(t, 520f - 380f * k + Mathf.Sin(t * 30f) * 15f) * Mathf.Sin(k * Mathf.PI) * 0.3f);
+            Make("shatter", 0.4f, (t, k) => (Noise() * Mathf.Pow(1f - k, 5f) * 0.5f + Sin(t, 3500f + 800f * Mathf.Sin(k * 40f)) * Mathf.Pow(1f - k, 3f) * 0.2f
+                + Sin(t, 2200f) * Mathf.Pow(1f - Mathf.Clamp01((k - 0.2f) * 2f), 2f) * (k > 0.2f ? 0.15f : 0f)) * 0.8f);
+            Make("zap", 0.09f, (t, k) => Sq(t, 1900f - 1300f * k) * Env(k, 0.002f) * 0.3f);
+            Make("pop", 0.08f, (t, k) => Sin(t, 800f + 900f * k) * Env(k, 0.004f) * 0.45f);
             ApplySettings();
         }
 

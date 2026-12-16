@@ -52,7 +52,7 @@ namespace Brickmates
     public struct Ev
     {
         public const int PaddleHit = 0, BrickHit = 1, Break = 2, Steel = 3, TwinArm = 4, TwinBreak = 5, GiftDrop = 6, GiftCatch = 7,
-            LifeLost = 8, Super = 9, Clear = 10, Over = 11, BossHit = 12, Wall = 13, BossDown = 14, Launch = 15, GiftMiss = 16, ShieldSave = 17, Bomb = 18, LaserShot = 19;
+            LifeLost = 8, Super = 9, Clear = 10, Over = 11, BossHit = 12, Wall = 13, BossDown = 14, Launch = 15, GiftMiss = 16, ShieldSave = 17, Bomb = 18, LaserShot = 19, LaserHit = 20;
         public int seq, type, a, o;      // o = player whose ball it was (-1 none)
         public float x, y;
     }
@@ -191,7 +191,7 @@ namespace Brickmates
                 if (Mathf.Abs(b.p.y) > OutY)
                 {
                     balls.RemoveAt(k);
-                    if (balls.Count == 0) LoseLife(b.p.y < 0 ? 0 : 1);
+                    if (balls.Count == 0) LoseLife(b.p.y < 0 ? 0 : 1, b.p.x);
                 }
             }
             StepGifts(dt);
@@ -213,13 +213,13 @@ namespace Brickmates
             }
         }
 
-        void LoseLife(int side)
+        void LoseLife(int side, float x = 0f)
         {
             chain = 0;
             gifts.Clear();
             if (!god) lives--;
             fireT = 0f; bombs = 0; shots.Clear();
-            Emit(Ev.LifeLost, 0, PadSide(side) * PadY, side);
+            Emit(Ev.LifeLost, x, PadSide(side) * PadY, side);
             if (lives <= 0) { over = true; Emit(Ev.Over, 0, 0); return; }
             Serve(side);
         }
@@ -378,7 +378,7 @@ namespace Brickmates
             var br = bricks[k];
             br.flash = 0.15f;
             if (bombs > 0 && !laser) { bombs--; Explode(br.x, br.y, owner); return; }
-            if (br.kind == Brick.Steel) { Emit(Ev.Steel, br.x, br.y); return; }
+            if (br.kind == Brick.Steel) { Emit(Ev.Steel, br.x, br.y, k); return; }
             if (br.kind == Brick.Twin)
             {
                 var mate = br.twin >= 0 ? bricks[br.twin] : null;
@@ -432,6 +432,7 @@ namespace Brickmates
                     {
                         var br = bricks[k];
                         if (!br.Alive || Mathf.Abs(sh.p.x - br.x) > Level.BrickHalf.x || Mathf.Abs(sh.p.y - br.y) > Level.BrickHalf.y + 0.05f) continue;
+                        Emit(Ev.LaserHit, sh.p.x, sh.p.y, k, sh.owner);
                         HitBrick(k, sh.owner, true);
                         gone = true;
                         break;
@@ -463,7 +464,7 @@ namespace Brickmates
                 if (Mathf.Abs(g.p.y) >= Mathf.Abs(face) - 0.2f && Mathf.Abs(g.p.y) <= PadY + 0.3f && Mathf.Abs(g.p.x - p.x) <= p.Half + 0.35f)
                 {
                     Apply(g);
-                    Emit(Ev.GiftCatch, g.p.x, g.p.y, g.to * 8 + g.type);
+                    Emit(Ev.GiftCatch, g.p.x, g.p.y, g.to * 16 + g.type);
                     gifts.RemoveAt(k);
                 }
                 else if (Mathf.Abs(g.p.y) > OutY) { gifts.RemoveAt(k); Emit(Ev.GiftMiss, g.p.x, g.p.y, g.to); }

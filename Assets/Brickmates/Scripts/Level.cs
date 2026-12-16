@@ -7,7 +7,7 @@ namespace Brickmates
     {
         public const int Normal = 0, Tough = 1, Steel = 2, Twin = 3;
         public float x, y;
-        public int row, col, kind, hp, twin = -1;
+        public int row, col, kind, hp, maxHp = 1, twin = -1;
         public float armed, flash;
         public bool Alive => hp != 0;
         public bool Breakable => kind != Steel;
@@ -73,7 +73,7 @@ namespace Brickmates
                             if (r == 1 && m == 0) continue;
                             float y = y0 + (y0 > 0 ? r : -r) * CellH;
                             int kind = (level >= 30 && m == 3 && r == 0) ? Brick.Steel : (level >= 20 && r == 0) ? Brick.Tough : Brick.Normal;
-                            list.Add(Make(c, y, n++ % 6, kind));
+                            list.Add(Make(c, y, n++ % 6, kind, level >= 40 ? 4 : level >= 30 ? 3 : 2));
                         }
                 return list;
             }
@@ -89,10 +89,14 @@ namespace Brickmates
                     int m = Mathf.Min(c, Cols - 1 - c);
                     int h = Hash(m, r, level * 7 + 1);
                     int kind = Brick.Normal;
-                    float tough = Mathf.Min(0.4f, Mathf.Max(0f, (level - 3) * 0.025f));
+                    float tough = Mathf.Min(0.55f, Mathf.Max(0f, (level - 2) * 0.032f));
                     if ((h % 1000) / 1000f < tough) kind = Brick.Tough;
                     if (level >= 12 && m == 3 - (r % 2) && (r == 1 || r == R - 2) && h % 3 == 0) kind = Brick.Steel;
-                    list.Add(Make(c, top - r * CellH, r * 6 / R, kind));
+                    // tough bricks get harder later on: 3 hits from level 8, 4 hits from level 18
+                    int h2 = Hash(m, r, level * 13 + 5) % 1000;
+                    float p4 = Mathf.Clamp((level - 17) * 0.03f, 0f, 0.4f), p3 = Mathf.Clamp((level - 7) * 0.035f, 0f, 0.45f);
+                    int hits = h2 < p4 * 1000f ? 4 : h2 < (p4 + p3) * 1000f ? 3 : 2;
+                    list.Add(Make(c, top - r * CellH, r * 6 / R, kind, hits));
                 }
 
             // keep the row colours, but never let a world look the same twice
@@ -100,12 +104,13 @@ namespace Brickmates
             return list;
         }
 
-        static Brick Make(int c, float y, int row, int kind)
+        static Brick Make(int c, float y, int row, int kind, int toughHits = 2)
         {
+            int hp = kind == Brick.Steel ? -1 : kind == Brick.Tough ? toughHits : 1;
             return new Brick
             {
                 col = c, x = -((Cols - 1) * 0.5f) * CellW + c * CellW, y = y, row = row, kind = kind,
-                hp = kind == Brick.Steel ? -1 : kind == Brick.Tough ? 2 : 1,
+                hp = hp, maxHp = Mathf.Max(1, hp),
             };
         }
 

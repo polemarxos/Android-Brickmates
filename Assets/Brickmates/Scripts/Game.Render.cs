@@ -14,6 +14,8 @@ namespace Brickmates
         readonly List<Label> labels = new List<Label>();
         static readonly Color SteelCol = new Color(0.58f, 0.6f, 0.67f);
         static readonly Color Black = new Color(0, 0, 0, 1);
+        readonly List<Brick> brickOrder = new List<Brick>();
+        static readonly System.Comparison<Brick> ByYDesc = (a, b) => b.y.CompareTo(a.y);
 
         Theme pth;                                  // my mate's theme (online), else mine
         string[] pcos = BuddyCos;                   // my mate's trail, effect, skin, title
@@ -71,43 +73,27 @@ namespace Brickmates
             // ---- frame: rails, centre line or seam, vignette
             Frame(fv, hvw, hvh, time);
 
-            // twin links
-            for (int k = 0; k < s.bricks.Count; k++)
-            {
-                var b = s.bricks[k];
-                if (b.kind != Brick.Twin || !b.Alive || b.twin < k) continue;
-                var o = s.bricks[b.twin];
-                if (!o.Alive) continue;
-                bool armed = b.armed > 0f || o.armed > 0f;
-                var t = ThemeAt(b.y, b.col);
-                var lc = armed ? new Color(1f, 1f, 1f, 0.9f) : A(t.dim, 0.45f, true);
-                draw.Shape((new Vector2(b.x, b.y) + new Vector2(o.x, o.y)) * 0.5f, new Vector2((o.x - b.x) * 0.5f - Level.BrickHalf.x, armed ? 0.035f : 0.02f), lc, Draw.SRect, 0.03f, 0f, armed ? 0.25f : 0f);
-            }
-
-            // bricks: shadows first, then the bricks
+            // bricks: shadows first, then the bricks (far rows first, so nearer bricks cover the sides of farther ones)
+            brickOrder.Clear(); brickOrder.AddRange(s.bricks); brickOrder.Sort(ByYDesc);
+            int nb = brickOrder.Count;
             for (int pass = 0; pass < 2; pass++)
-                for (int k = 0; k < s.bricks.Count; k++)
+                for (int j = 0; j < nb; j++)
                 {
-                    var b = s.bricks[k];
+                    var b = brickOrder[flipView ? nb - 1 - j : j];
                     if (!b.Alive) continue;
-                    DrawBrick(ThemeAt(b.y, b.col), b, time, pass == 0);
+                    float z = DropZ(b, viewer, out float fa);
+                    if (fa <= 0f) continue;
+                    DrawBrick(ThemeAt(b.y, b.col), b, time, pass == 0, z, fa);
                 }
 
             // boss
             if (s.boss && s.bossHp > 0) DrawBoss(s, time);
 
-            // gifts
+            // gifts: spinning power-up coins
             foreach (var g in s.gifts)
             {
-                var t = ThemeAt(g.p.y);
-                var half = new Vector2(0.66f, 0.23f);
                 float bob = Mathf.Sin(time * 6f + g.p.x) * 0.03f;
-                var gp = g.p + new Vector2(0f, bob);
-                draw.Soft(gp, new Vector2(1.0f, 0.55f), A(t.giftBorder.a > 0f ? t.giftBorder : t.textMe, 0.35f, true));
-                draw.Shape(gp + V(0.04f, -0.06f), half, A(Black, 0.25f, true), Draw.SRect, t.giftSquare ? 0.03f : 0.23f);
-                float bw = t.giftBorder.a > 0f ? 0.045f : 0f;
-                draw.Shape(gp, half, t.giftBg, Draw.SRect, t.giftSquare ? 0.03f : 0.23f, bw, 0f, Pat.None, 0.3f, t.giftBorder, Up, 0.8f);
-                labels.Add(new Label { world = gp, text = Gift.Names[g.type], col = t.giftText, size = 30, font = HeadOf(t) });
+                GiftCoin(g.type, g.p + new Vector2(0f, bob), 0.36f, 1f, 0.8f + 0.2f * Mathf.Cos(time * 4f + g.p.x * 3f), true);
             }
 
             // paddles
@@ -139,7 +125,7 @@ namespace Brickmates
                     float pulse = 1f + 0.15f * Mathf.Sin(time * 18f);
                     draw.Soft(b.p, Vector2.one * 0.75f * pulse, A(t.meterFill, 0.7f, true));
                 }
-                draw.Shape(b.p + V(0.05f, -0.08f), Vector2.one * 0.2f, A(Black, 0.22f, true), Draw.SRect, 0.2f, 0f, 0.06f);
+                draw.Shape(b.p + V(0.16f, -0.28f), new Vector2(0.21f, 0.17f), A(Black, L(t.bg) > 0.5f ? 0.2f : 0.38f, true), Draw.SEllipse, 0f, 0f, 0.1f);
                 DrawBall(t, b.p, time, viewer, b.owner < 0 ? (b.held ? b.holder : -1) : b.owner);
                 if (s.bombs > 0 && !b.held)
                 {
@@ -154,6 +140,14 @@ namespace Brickmates
                     for (int d = 1; d <= 6; d++)
                         draw.Circle(b.p + new Vector2(0f, dir * d * 0.42f), 0.055f - d * 0.004f, A(t.textMe, 0.65f - d * 0.09f, true));
                 }
+            }
+
+            if (screen == Scr.Play)
+            {
+                DrawClearWave(hvw, fv);
+                if (lossT > 0f) draw.Soft(new Vector2(0f, lossSide * (fv + 0.5f)), new Vector2(hvw * 1.5f, 3.2f), new Color(1f, 0.12f, 0.12f, 0.6f * lossT / 0.7f));
+                DrawChips();
+                DrawFlyers();
             }
         }
 
@@ -756,84 +750,192 @@ namespace Brickmates
         static Color H2(string h) { ColorUtility.TryParseHtmlString("#" + h, out var c); return c; }
 
         // ------------------------------------------------------------------ bricks
-        void DrawBrick(Theme t, Brick b, float time, bool shadow)
+        /// <summary>The basic outline of a brick in this theme (for its shadow and its sides).</summary>
+        void BrickPrim(Theme t, Brick b, out int shape, out Vector2 half, out float radius, out float rot)
+        {
+            radius = 0f; rot = Up;
+            switch (t.bShape)
+            {
+                case BrickShape.Heart: shape = Draw.SHeart; half = new Vector2(0.3f, 0.25f); break;
+                case BrickShape.Egg: shape = Draw.SEgg; half = new Vector2(0.22f, 0.43f); rot = 90f; break;
+                case BrickShape.Lantern: shape = Draw.SEllipse; half = new Vector2(0.45f, 0.19f); break;
+                case BrickShape.Pumpkin: shape = Draw.SEllipse; half = new Vector2(0.45f, 0.22f); break;
+                default:
+                    shape = Draw.SRect; half = Level.BrickHalf; radius = t.bRadius;
+                    if (t.bTilt) rot += ((b.col * 7 + b.row * 3) % 7 - 3) * 0.6f;
+                    break;
+            }
+            if (b.kind == Brick.Steel) { shape = Draw.SRect; half = Level.BrickHalf; radius = 0.05f; rot = Up; }
+        }
+
+        static float Hs(int n) { unchecked { uint h = (uint)n * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (h & 0xffff) / 65536f; } }
+
+        /// <summary>
+        /// A brick as a solid block: cast shadow (shadow pass), then its sides seen a little from the middle of
+        /// the field, the top face, and details (rivets on steel, lights and cracks on tough bricks, scorch).
+        /// z = height while it drops in at the start, fa = its alpha.
+        /// </summary>
+        void DrawBrick(Theme t, Brick b, float time, bool shadow, float z = 0f, float fa = 1f)
         {
             var pos = new Vector2(b.x, b.y);
             bool light = L(t.bg) > 0.5f;
+            BrickPrim(t, b, out int shp, out var half0, out float rad, out float prot);
+            float fl = Mathf.Clamp01(b.flash / 0.15f);                 // 1 just hit .. 0
+            float wob = fl > 0f ? Mathf.Sin((1f - fl) * 26f) * fl : 0f;
+            float zs = 1f + z * 0.45f;
+            float S = zs * (1f + fl * 0.08f);
+            var hz = half0 * S;
+            prot += wob * 7f;
+            pos += V(wob * 0.04f, 0f);
             if (shadow)
             {
-                var sc = A(Black, light ? 0.16f : 0.38f, true);
-                var so = V(0.06f, -0.09f);
-                switch (t.bShape)
-                {
-                    case BrickShape.Heart: draw.Shape(pos + so, new Vector2(0.3f, 0.25f), sc, Draw.SHeart, 0f, 0f, 0.08f, rot: Up); break;
-                    case BrickShape.Egg: draw.Shape(pos + so, new Vector2(0.22f, 0.43f), sc, Draw.SEgg, 0f, 0f, 0.08f, rot: 90f); break;
-                    case BrickShape.Rect: draw.Shape(pos + so, Level.BrickHalf, sc, Draw.SRect, t.bRadius, 0f, 0.08f); break;
-                    default: draw.Shape(pos + so, new Vector2(0.45f, 0.22f), sc, Draw.SEllipse, 0f, 0f, 0.08f); break;
-                }
+                float so = 1f + z * 2.5f;
+                var sc = A(Black, (light ? 0.2f : 0.42f) * fa / (1f + z), true);
+                draw.Shape(pos + V(0.16f * so, -0.3f * so), hz, sc, shp, rad * S, 0f, 0.12f + z * 0.1f, rot: prot);
                 return;
             }
-            float sh = t.shade;
-            if (b.kind == Brick.Steel)
+            bool steel = b.kind == Brick.Steel;
+            var col = steel ? SteelCol : t.RowColour(b.row, b.col);
+            var sideSrc = steel ? SteelCol : (t.bFixedFill.a > 0f ? t.bFixedFill : col);
+            // the sides: a few darker copies from the base up to the top face
+            var dv = new Vector2(-b.x * 0.018f, -b.y * 0.03f) + V(0f, -0.2f);
+            var sTop = Mul(sideSrc, light ? 0.74f : 0.58f); sTop.a = fa;
+            var sBase = Mul(sideSrc, light ? 0.5f : 0.3f); sBase.a = fa;
+            for (int i = 5; i >= 1; i--)
             {
-                draw.Shape(pos, Level.BrickHalf, SteelCol, Draw.SRect, 0.05f, 0f, 0f, Pat.Bevel, 0.07f, default, Up, 0.9f);
-                draw.Circle(pos + new Vector2(-0.32f, 0f), 0.045f, new Color(0.36f, 0.37f, 0.43f));
-                draw.Circle(pos + new Vector2(0.32f, 0f), 0.045f, new Color(0.36f, 0.37f, 0.43f));
+                float k = i / 5f;
+                draw.Shape(pos + dv * k, hz, Color.Lerp(sTop, sBase, k), shp, rad * S, rot: prot);
+            }
+            // a dark edge where the top meets the sides
+            draw.Shape(pos, hz + Vector2.one * 0.014f, A(Black, 0.4f * fa, true), shp, rad * S + 0.014f, rot: prot);
+
+            float sh = t.shade;
+            if (steel)
+            {
+                var sc = Color.Lerp(SteelCol, Color.white, fl * 0.8f); sc.a = fa;
+                draw.Shape(pos, hz, sc, Draw.SRect, 0.05f * S, 0f, 0f, Pat.HStripes, 0.045f, new Color(1f, 1f, 1f, 0.12f), Up, 0.9f);
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    {
+                        var rp = pos + new Vector2(sx * 0.37f, sy * 0.13f) * S;
+                        draw.Circle(rp + V(0.01f, -0.015f), 0.042f * S, A(Black, 0.45f * fa, true));
+                        draw.Shape(rp, Vector2.one * 0.038f * S, A(new Color(0.85f, 0.87f, 0.92f), fa, true), Draw.SRect, 0.038f * S, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    }
+                draw.Rect(pos + V(0f, 0.05f) * S, new Vector2(0.14f, 0.014f) * S, A(Black, 0.3f * fa, true), 0.01f);
+                draw.Rect(pos + V(0f, -0.05f) * S, new Vector2(0.14f, 0.014f) * S, A(Black, 0.3f * fa, true), 0.01f);
+                if (fl > 0f) draw.Soft(pos, hz * 1.8f, new Color(1f, 1f, 1f, 0.6f * fl));
                 return;
             }
-            var col = t.RowColour(b.row, b.col);
-            if (b.flash > 0f) col = Color.Lerp(col, Color.white, b.flash / 0.15f * 0.7f);
+            if (b.flash > 0f) col = Color.Lerp(col, Color.white, fl * 0.7f);
             if (b.kind == Brick.Twin && b.armed > 0f) col = Color.Lerp(col, Color.white, 0.35f + 0.25f * Mathf.Sin(time * 20f));
-            float rot = Up;
-            if (t.bTilt) rot += ((b.col * 7 + b.row * 3) % 7 - 3) * 0.6f;
-            float squash = b.flash > 0f ? 1f + b.flash * 0.6f : 1f;
+            col.a *= fa;
+            float rot = prot;
 
             switch (t.bShape)
             {
                 case BrickShape.Heart:
-                    draw.Shape(pos + new Vector2(0f, 0.02f), new Vector2(0.3f, 0.25f) * squash, col, Draw.SHeart, 0f, 0f, 0f, Pat.None, 0.3f, default, Up, sh);
+                    draw.Shape(pos + new Vector2(0f, 0.02f), new Vector2(0.3f, 0.25f) * S, col, Draw.SHeart, 0f, 0f, 0f, Pat.None, 0.3f, default, rot, sh);
                     break;
                 case BrickShape.Egg:
                 {
                     int fancy = (b.row * 5 + b.col * 3) % 5 == 2 ? (b.col + b.row) % 3 : -1;
                     var fill = fancy >= 0 ? Theme.EasterFancy[fancy, 0] : col;
                     var c2 = fancy >= 0 ? Theme.EasterFancy[fancy, 1] : Color.white;
-                    draw.Shape(pos, new Vector2(0.22f, 0.43f) * squash, fill, Draw.SEgg, 0f, 0f, 0f, fancy >= 0 ? Pat.HStripes : Pat.Sphere, fancy >= 0 ? 0.16f : 0.3f, c2, 90f);
+                    fill.a = fa;
+                    draw.Shape(pos, new Vector2(0.22f, 0.43f) * S, fill, Draw.SEgg, 0f, 0f, 0f, fancy >= 0 ? Pat.HStripes : Pat.Sphere, fancy >= 0 ? 0.16f : 0.3f, c2, rot);
                     break;
                 }
                 case BrickShape.Pumpkin:
-                    draw.Rect(pos + V(0f, 0.23f), new Vector2(0.035f, 0.075f), new Color(0.24f, 0.48f, 0.18f), 0.03f);
-                    draw.Shape(pos, new Vector2(0.45f, 0.22f) * squash, col, Draw.SEllipse, 0f, 0f, 0f, Pat.None, 0.3f, default, Up, sh);
-                    draw.Shape(pos, new Vector2(0.15f, 0.21f), new Color(0f, 0f, 0f, 0.14f), Draw.SEllipse);
-                    draw.Shape(pos + new Vector2(-0.27f, 0f), new Vector2(0.06f, 0.18f), new Color(0f, 0f, 0f, 0.1f), Draw.SEllipse);
-                    draw.Shape(pos + new Vector2(0.27f, 0f), new Vector2(0.06f, 0.18f), new Color(0f, 0f, 0f, 0.1f), Draw.SEllipse);
+                    draw.Rect(pos + V(0f, 0.23f) * S, new Vector2(0.035f, 0.075f) * S, A(new Color(0.24f, 0.48f, 0.18f), fa, true), 0.03f);
+                    draw.Shape(pos, new Vector2(0.45f, 0.22f) * S, col, Draw.SEllipse, 0f, 0f, 0f, Pat.None, 0.3f, default, rot, sh);
+                    draw.Shape(pos, new Vector2(0.15f, 0.21f) * S, new Color(0f, 0f, 0f, 0.14f * fa), Draw.SEllipse);
+                    draw.Shape(pos + new Vector2(-0.27f, 0f) * S, new Vector2(0.06f, 0.18f) * S, new Color(0f, 0f, 0f, 0.1f * fa), Draw.SEllipse);
+                    draw.Shape(pos + new Vector2(0.27f, 0f) * S, new Vector2(0.06f, 0.18f) * S, new Color(0f, 0f, 0f, 0.1f * fa), Draw.SEllipse);
                     break;
                 case BrickShape.Lantern:
-                    draw.Soft(pos, new Vector2(0.75f, 0.45f), A(col, 0.3f, true));
-                    draw.Rect(pos + new Vector2(0f, 0.2f), new Vector2(0.22f, 0.04f), t.bBorder, 0.03f);
-                    draw.Rect(pos + new Vector2(0f, -0.2f), new Vector2(0.22f, 0.04f), t.bBorder, 0.03f);
-                    draw.Shape(pos, new Vector2(0.45f, 0.19f) * squash, col, Draw.SEllipse, 0f, t.bBorderW, 0f, Pat.None, 0.3f, t.bBorder, Up, sh);
-                    draw.Rect(pos, new Vector2(0.02f, 0.17f), A(t.bBorder, 0.6f, true));
+                    draw.Soft(pos, new Vector2(0.75f, 0.45f) * S, A(col, 0.3f * fa, true));
+                    draw.Rect(pos + new Vector2(0f, 0.2f) * S, new Vector2(0.22f, 0.04f) * S, A(t.bBorder, fa, true), 0.03f);
+                    draw.Rect(pos + new Vector2(0f, -0.2f) * S, new Vector2(0.22f, 0.04f) * S, A(t.bBorder, fa, true), 0.03f);
+                    draw.Shape(pos, new Vector2(0.45f, 0.19f) * S, col, Draw.SEllipse, 0f, t.bBorderW, 0f, Pat.None, 0.3f, t.bBorder, rot, sh);
+                    draw.Rect(pos, new Vector2(0.02f, 0.17f) * S, A(t.bBorder, 0.6f * fa, true));
                     break;
                 default:
                 {
                     bool fixedFill = t.bFixedFill.a > 0f;
                     var fill = fixedFill ? t.bFixedFill : col;
                     Color c2 = fixedFill ? col : t.bBorderW > 0f ? t.bBorder : t.bPatCol;
-                    if (b.flash > 0f && fixedFill) fill = Color.Lerp(fill, col, b.flash / 0.15f);
-                    draw.Shape(pos, Level.BrickHalf * squash, fill, Draw.SRect, t.bRadius, t.bBorderW, t.bGlow, t.bPat, t.bPatScale, c2, rot, sh);
+                    if (b.flash > 0f && fixedFill) fill = Color.Lerp(fill, col, fl);
+                    fill.a = fa;
+                    draw.Shape(pos, hz, fill, Draw.SRect, t.bRadius * S, t.bBorderW, t.bGlow, t.bPat, t.bPatScale, c2, rot, Mathf.Max(sh, 0.6f));
+                    // specular glint on the top left corner
+                    draw.Soft(pos + V(-hz.x * 0.72f, hz.y * 0.5f), new Vector2(0.11f, 0.07f), new Color(1f, 1f, 1f, (light ? 0.35f : 0.55f) * fa));
                     break;
                 }
             }
-            if (b.kind == Brick.Tough && b.hp >= 2)
-                draw.Shape(pos, Level.BrickHalf - new Vector2(0.1f, 0.075f), new Color(0, 0, 0, 0), Draw.SRect, Mathf.Max(0f, t.bRadius - 0.05f), 0.04f, 0f, Pat.None, 0.3f, new Color(1f, 1f, 1f, 0.8f), rot);
-            if (b.kind == Brick.Tough && b.hp == 1)
-                draw.Line(pos + new Vector2(-0.15f, 0.12f), pos + new Vector2(0.08f, -0.13f), 0.025f, new Color(0f, 0f, 0f, 0.35f));
+
+            if (b.kind == Brick.Tough)
+            {
+                bool rectish = t.bShape == BrickShape.Rect;
+                if (rectish)
+                {
+                    // a raised armour plate in the middle
+                    var ph = hz - new Vector2(0.075f, 0.065f) * S;
+                    draw.Shape(pos + V(0f, -0.012f), ph, A(Black, 0.25f * fa, true), Draw.SRect, Mathf.Max(0.02f, t.bRadius - 0.05f) * S, rot: rot);
+                    var pc = Mul(t.bFixedFill.a > 0f ? t.bFixedFill : col, 0.86f); pc.a = fa;
+                    draw.Shape(pos + V(0f, 0.008f), ph, pc, Draw.SRect, Mathf.Max(0.02f, t.bRadius - 0.05f) * S, 0f, 0f, Pat.None, 0.3f, default, rot, 0.5f);
+                }
+                // one light per hit left
+                int n = Mathf.Clamp(b.maxHp, 2, 4);
+                float gap = 0.17f * S, x0 = -(n - 1) * gap * 0.5f;
+                for (int i = 0; i < n; i++)
+                {
+                    var gp = pos + V(x0 + i * gap, 0f);
+                    if (i < b.hp)
+                    {
+                        float tw = 0.85f + 0.15f * Mathf.Sin(time * 5f + i + b.col);
+                        draw.Soft(gp, Vector2.one * 0.13f * S, new Color(1f, 0.95f, 0.7f, 0.55f * tw * fa));
+                        draw.Shape(gp, Vector2.one * 0.048f * S, new Color(1f, 0.95f, 0.72f, fa), Draw.SRect, 0.048f * S, 0f, 0f, Pat.Sphere, 0.3f, default, Up);
+                    }
+                    else
+                    {
+                        draw.Circle(gp, 0.044f * S, A(Black, 0.45f * fa, true));
+                        draw.Circle(gp + V(0f, -0.012f), 0.03f * S, new Color(1f, 1f, 1f, 0.08f * fa));
+                    }
+                }
+                // cracks grow with each hit
+                int cracks = Mathf.Clamp(b.maxHp - b.hp, 0, 3);
+                for (int c = 0; c < cracks; c++)
+                {
+                    int seed = b.col * 31 + b.row * 17 + c * 101 + Mathf.RoundToInt(b.y * 10f) * 7;
+                    var q = pos + new Vector2((Hs(seed) - 0.5f) * 0.6f, (Hs(seed + 1) - 0.5f) * 0.22f) * S;
+                    for (int arm = 0; arm < 3; arm++)
+                    {
+                        float ang = Hs(seed + 2 + arm) * Mathf.PI * 2f;
+                        var p0 = q;
+                        for (int seg = 0; seg < 3; seg++)
+                        {
+                            var p1 = p0 + new Vector2(Mathf.Cos(ang) * 0.09f, Mathf.Sin(ang) * 0.05f) * S;
+                            p1.x = Mathf.Clamp(p1.x, pos.x - hz.x + 0.03f, pos.x + hz.x - 0.03f);
+                            p1.y = Mathf.Clamp(p1.y, pos.y - hz.y + 0.03f, pos.y + hz.y - 0.03f);
+                            draw.Line(p0, p1, 0.022f, A(Black, 0.55f * fa, true));
+                            p0 = p1;
+                            ang += (Hs(seed + 7 + arm * 3 + seg) - 0.5f) * 1.4f;
+                        }
+                    }
+                }
+            }
             if (b.kind == Brick.Twin)
             {
-                draw.Soft(pos, Vector2.one * 0.25f, new Color(1f, 1f, 1f, 0.5f));
-                draw.Circle(pos, 0.075f, new Color(1f, 1f, 1f, 0.95f));
+                draw.Soft(pos, Vector2.one * 0.25f, new Color(1f, 1f, 1f, 0.5f * fa));
+                draw.Circle(pos, 0.075f, new Color(1f, 1f, 1f, 0.95f * fa));
             }
+            // laser scorch marks
+            if (scorch.TryGetValue(b, out var sl))
+                foreach (var o in sl)
+                {
+                    draw.Soft(pos + o * S, new Vector2(0.14f, 0.08f), new Color(0.05f, 0.03f, 0.02f, 0.55f * fa));
+                    draw.Circle(pos + o * S, 0.025f, new Color(0.1f, 0.06f, 0.03f, 0.7f * fa));
+                }
         }
 
         void DrawBoss(Sim s, float time)
@@ -866,13 +968,24 @@ namespace Brickmates
             float sd = Sim.PadSide(i);
             float ph = Mathf.Max(t.padH, 0.15f);
             var col = own ? t.padMe : t.padPartner;
-            var center = new Vector2(p.x, sd * (Sim.PadY - Sim.PadThick + ph));
-            var half = new Vector2(p.Half, ph);
+            // squash and pulse when the ball hits it
+            float hit = Mathf.Clamp01(padHit[i] / 0.25f);
+            var center = new Vector2(p.x, sd * (Sim.PadY - Sim.PadThick + ph) + sd * hit * 0.05f);
+            var half = new Vector2(p.Half * (1f + 0.1f * hit), ph * (1f - 0.3f * hit));
             float rot = Up + (t.padTilt ? (i == 0 ? 1.2f : -1f) : 0f);
-            // shadow and a soft light under the paddle
-            draw.Soft(center, new Vector2(p.Half + 0.8f, 0.6f), A(skin == "sk_theme" ? col : Color.white, 0.18f, true));
-            draw.Shape(center + V(0.06f, -0.1f), half, A(Black, L(t.bg) > 0.5f ? 0.18f : 0.38f, true), Draw.SRect, t.padRadius * ph, 0f, 0.1f, rot: rot);
-            float r = ph;
+            bool lightBg = L(t.bg) > 0.5f;
+            var glowC = skin == "sk_theme" ? col : Color.white;
+            // light pool on the floor, cast shadow, then a thick body under the top face
+            draw.Soft(center, new Vector2(p.Half + 0.9f, 0.75f) * (1f + hit * 0.35f), A(glowC, 0.2f + 0.3f * hit, true));
+            draw.Shape(center + V(0.18f, -0.3f), half, A(Black, lightBg ? 0.18f : 0.4f, true), Draw.SRect, t.padRadius * half.y, 0f, 0.14f, rot: rot);
+            var bodyTop = Mul(col, lightBg ? 0.62f : 0.45f); bodyTop.a = 1f;
+            var bodyBase = Mul(col, lightBg ? 0.4f : 0.2f); bodyBase.a = 1f;
+            for (int k = 4; k >= 1; k--)
+                draw.Shape(center + V(0f, -0.045f * k), half, Color.Lerp(bodyTop, bodyBase, k / 4f), Draw.SRect, t.padRadius * half.y, rot: rot);
+            draw.Shape(center + V(0f, -0.09f), new Vector2(half.x, 0.018f), A(Color.Lerp(col, Color.white, 0.3f), 0.85f, true), Draw.SRect, 0.018f, 0f, 0.08f, rot: rot);
+            draw.Shape(center, half + Vector2.one * 0.014f, A(Black, 0.4f, true), Draw.SRect, t.padRadius * half.y + 0.014f, rot: rot);
+            float r = half.y;
+            ph = half.y;
             var sk = Cos.Find(skin);
             var ss = sk != null ? (SkinStyle)sk.style : SkinStyle.Theme;
             if (p.shrinkT > 0f) draw.Soft(center, new Vector2(p.Half + 0.3f, 0.4f), new Color(1f, 0.2f, 0.2f, 0.35f + 0.2f * Mathf.Sin(time * 12f)));
@@ -907,6 +1020,7 @@ namespace Brickmates
                     break;
                 }
             }
+            if (hit > 0f) draw.Shape(center, half, new Color(1f, 1f, 1f, 0.45f * hit), Draw.SRect, t.padRadius * half.y, 0f, 0.25f * hit, rot: rot);
             if (p.sticky > 0)
                 draw.Shape(new Vector2(p.x, sd * (Sim.PadY - Sim.PadThick + 0.02f)), new Vector2(p.Half * 0.85f, 0.04f), t.meterFill, Draw.SRect, 0.04f, 0f, 0.2f);
         }
@@ -1103,6 +1217,7 @@ namespace Brickmates
                     case 9: draw.Shape(q.p, Vector2.one * q.size * 1.5f, c, Draw.SStar, rot: rot); break;
                     case 10: draw.Shape(q.p, Vector2.one * q.size * 1.3f, c, Draw.SRect, q.size * 1.3f, q.size * 0.3f, 0.05f, Pat.None, 0.3f, Mul(c, 0.7f), 0f, 1f); break;
                     case 11: draw.Rect(q.p, Vector2.one * q.size * 1.1f, c, 0f); break;
+                    case 12: case 13: case 14: case 15: case 16: case 17: DrawFxParticle(q, k, a, c, rot); break;
                     default: draw.Shape(q.p, new Vector2(q.size, q.size), c, Draw.SRect, q.size * 0.3f, rot: rot); break;
                 }
             }

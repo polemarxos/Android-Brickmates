@@ -119,6 +119,54 @@ namespace Brickmates
             }
             yield return Capture(dir, "powerups.jpg");
 
+            // power-up coins falling (all 12) and the chips over my bar
+            StartSolo(4);
+            for (int f = 0; f < 60; f++)
+            {
+                sim.gifts.Clear();
+                for (int g = 0; g < Gift.Count; g++)
+                    sim.gifts.Add(new Gift { p = new Vector2(-3.4f + (g % 6) * 1.36f, g < 6 ? -3.2f : -4.4f), type = g, to = 0 });
+                sim.pad[0].laserT = 5f; sim.pad[0].wideT = 2f; sim.doubleT = 8f; sim.bombs = 1; sim.pad[0].magnetT = 2f;
+                sim.pad[0].ai = true; sim.god = true;
+                yield return null;
+            }
+            yield return Capture(dir, "gifts.jpg");
+
+            // bricks dropping in at the start of a level
+            StartSolo(26);
+            yield return Frames(16);
+            yield return Capture(dir, "drop.jpg");
+
+            // tough bricks: 2, 3 and 4 hits, shown full and after hits; steel
+            StartSolo(36);
+            for (int k = 0; k < sim.bricks.Count; k++)
+            {
+                var b = sim.bricks[k];
+                if (b.kind == Brick.Tough) b.hp = Mathf.Max(1, b.maxHp - (k % b.maxHp));
+            }
+            yield return Frames(70);
+            yield return Capture(dir, "tough.jpg");
+
+            // effects frozen mid-air: shards, sparks, a bomb shockwave, a power-up flying to the bar
+            StartSolo(12);
+            yield return Frames(60);
+            Shards(new Vector2(-2f, 1f), th.RowColour(0, 0), 14);
+            Shards(new Vector2(2f, -1f), th.RowColour(3, 0), 14);
+            Shockwave(new Vector2(1.5f, 2.2f), new Color(1f, 0.6f, 0.2f));
+            Sparks(new Vector2(-1f, -2f), new Color(1f, 0.75f, 0.35f), 14, true);
+            Ring(new Vector2(-1f, -2f), Color.white, 1.3f);
+            sim.pad[0].laserT = 6f;
+            Fly(Gift.Laser, new Vector2(0f, -5f));
+            yield return Frames(7);
+            yield return Capture(dir, "fx.jpg");
+            ClearWave();
+            yield return Frames(14);
+            yield return Capture(dir, "clear.jpg");
+            lossT = 0.7f; lossSide = -1f;
+            Shards(new Vector2(0.5f, -7.4f), Color.white, 14, 1.2f);
+            yield return Frames(5);
+            yield return Capture(dir, "lost.jpg");
+
             Save.Theme = 0;
             screen = Scr.Themes; scroll = 0f;
             yield return Frames(20);

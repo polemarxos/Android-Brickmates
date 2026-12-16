@@ -184,7 +184,16 @@ namespace Brickmates
                     float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
                     float d = IconSdf(k, u, v);
                     float a = Mathf.Clamp01(0.5f - d * N * 0.5f);
-                    float lit = Mathf.Lerp(0.8f, 1f, (v + 1f) * 0.5f);
+                    // a rounded, lit surface: bevel near the edge, light from the top left, a shiny spot
+                    const float e = 0.02f, bev = 0.28f;
+                    float gx = IconSdf(k, u + e, v) - IconSdf(k, u - e, v), gy = IconSdf(k, u, v + e) - IconSdf(k, u, v - e);
+                    float inner = Mathf.Clamp01(-d / bev);
+                    var n = new Vector3(gx, gy, 0f).normalized * (1f - inner) + new Vector3(0f, 0f, 1f) * inner;
+                    n.Normalize();
+                    float diff = Mathf.Clamp01(Vector3.Dot(n, new Vector3(-0.45f, 0.55f, 0.7f).normalized));
+                    float lit = 0.45f + 0.6f * diff;
+                    float spec = Mathf.Clamp01(1f - new Vector2(u + 0.3f, v - 0.38f).magnitude * 3.2f);
+                    lit = Mathf.Min(1f, lit + spec * spec * 0.9f);
                     px[y * N + x] = new Color(lit, lit, lit, a);
                 }
             tex.SetPixels(px);
@@ -727,10 +736,10 @@ namespace Brickmates
             "You and your mate each have a paddle: one at the bottom, one at the top. The bricks are in the middle.",
             "Drag anywhere to move your paddle. Tap to serve when you hold the ball.",
             "You share 3 lives. If the ball gets past either paddle, the team loses one.",
-            "Bricks you break sometimes drop a power-up, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, gift magnet, or a nasty shrink.",
+            "Bricks you break sometimes drop a power-up coin, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, gift magnet, or a nasty shrink (red, with a striped rim). The ones you have show above your bar with a ring of dots for the time left.",
             "Lives are always 3. A shield behind your paddle can save one miss, but nothing gives extra lives.",
             "Hit the ball in turns (you, mate, you...) to build the combo: up to x5 points. Fill the meter for a super ball that smashes through bricks.",
-            "Double-ringed bricks take two hits. Grey steel bricks never break, and you don't need to break them to clear a level.",
+            "Tough bricks have little lights, one for each hit they can still take (2, 3 or 4 hits); they crack as you hit them. Grey steel bricks with rivets never break, and you don't need to break them to clear a level.",
             "Every 10th level has a boss. Online, your half of the field shows your theme and your mate's half shows theirs.",
             "Seasonal events (Christmas, Chinese New Year, Valentine's, Easter, Summer, Halloween) each have 15 rewards on a points track: the event theme and 14 cosmetics.",
             "Earn gold by clearing levels and scoring points, and from awards. Spend it in STYLE on ball trails, break effects, paddles and emotes.",
@@ -859,14 +868,15 @@ namespace Brickmates
             }
             TxtS(new Rect(672, my, 110, 86), "x" + sim.Mult, 40, Lum(t.meterFill) > 0.4f && Lum(t.hudMe) < 0.5f ? t.meterFill : t.textMe, TextAnchor.MiddleLeft, hf);
             var ic = Icon(t.life);
-            for (int i = 0; i < Mathf.Min(sim.lives, 5); i++)
+            for (int i = 0; i < Sim.Lives; i++)
             {
-                var lr = new Rect(VW - 92 - i * 60, my + 22, 46, 46);
-                GUI.DrawTexture(new Rect(lr.x + 2, lr.y + 4, lr.width, lr.height), ic, ScaleMode.ScaleToFit, true, 0f, new Color(0, 0, 0, 0.3f), 0f, 0f);
-                GUI.DrawTexture(lr, ic, ScaleMode.ScaleToFit, true, 0f, t.lifeCol, 0f, 0f);
+                bool has = i < sim.lives;
+                var lr = new Rect(VW - 92 - (Sim.Lives - 1 - i) * 60, my + 20, 50, 50);
+                GUI.DrawTexture(new Rect(lr.x + 3, lr.y + 6, lr.width, lr.height), ic, ScaleMode.ScaleToFit, true, 0f, new Color(0, 0, 0, has ? 0.4f : 0.2f), 0f, 0f);
+                GUI.DrawTexture(lr, ic, ScaleMode.ScaleToFit, true, 0f, has ? t.lifeCol : new Color(0.25f, 0.25f, 0.3f, 0.6f), 0f, 0f);
             }
 
-            PowerChips(by0 - 70f);
+            // (power-up chips are drawn in the field: DrawChips)
             DrawToasts(VH * 0.5f + 150f);
 
             if (emoteMenu) EmoteMenu();

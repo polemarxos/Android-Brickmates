@@ -97,7 +97,8 @@ namespace Brickmates
                         if (e.type == Ev.Break && e.a >= 0 && e.a < demo.bricks.Count)
                         {
                             var db = demo.bricks[e.a];
-                            BreakFx(new Vector2(e.x, e.y), th.RowColour(db.row, db.col), 14, 0);
+                            BreakFx(new Vector2(e.x, e.y), th.RowColour(db.row, db.col), 8, 0);
+                            Shards(new Vector2(e.x, e.y), th.RowColour(db.row, db.col), 8);
                             Flash(new Vector2(e.x, e.y), th.RowColour(db.row, db.col));
                         }
                     }
@@ -112,8 +113,9 @@ namespace Brickmates
             {
                 PlayInput();
                 bool frozen = paused || partnerGone;
-                if (mode == Mode.Guest) GuestStep(dt);
-                else if (!frozen) sim.Step(dt);
+                SlowMoTick(dt);
+                if (mode == Mode.Guest) GuestStep(dt * slowMo);
+                else if (!frozen) sim.Step(dt * slowMo);
                 if (mode == Mode.Host) HostSend(dt);
                 Feedback();
                 Points();
@@ -279,6 +281,8 @@ namespace Brickmates
             emoteMenu = false;
             particles.Clear(); toasts.Clear();
             screen = Scr.Play;
+            ResetFx();
+            DropRange(sim);
             Toast(th.levelWord + " " + sim.level + " · " + Level.WorldName(sim.level), 2.2f);
             if (Level.IsBoss(sim.level)) Toast("BOSS! Hit it " + sim.bossMax + " times", 2.2f);
             if (!Save.SeenHelp) { Save.SeenHelp = true; Toast("Drag to move · tap to serve", 3.5f); }
@@ -435,6 +439,7 @@ namespace Brickmates
             }
             foreach (var g in sim.gifts) g.p.y += Sim.PadSide(g.to) * 4.2f * dt;
             foreach (var sh in sim.shots) sh.p.y += sh.dir * 16f * dt;
+            foreach (var br in sim.bricks) if (br.flash > 0f) br.flash -= dt;
             sim.pad[0].x = Mathf.MoveTowards(sim.pad[0].x, sim.pad[0].target, 30f * dt);
             if (sim.boss) sim.bossX = Mathf.Lerp(sim.bossX, bossTarget, 12f * dt);
             sendT += dt;
@@ -565,17 +570,33 @@ namespace Brickmates
             {
                 case Ev.PaddleHit:
                     Sfx.I.Play("paddle", 0.9f, 1f + Mathf.Min(sim.chain, 12) * 0.04f);
-                    Flash(pos, A(th.textMe, 0.8f));
+                    Sfx.I.Play("boing", 0.35f, Random.Range(0.95f, 1.1f));
+                    if (e.a == 0 || e.a == 1) padHit[e.a] = 0.25f;
+                    Ring(pos, A(th.textMe, 0.9f), 1.2f);
+                    Sparks(pos, th.textMe, 5, false, 0.7f);
                     if (e.a == me) Haptics.Pulse(12);
                     Award(Achievements.Max("bestchain", sim.chain));
                     break;
-                case Ev.BrickHit: Sfx.I.Play("brick", 0.8f, Random.Range(0.95f, 1.08f)); Burst(pos, BrickColour(e.a), 5); Flash(pos, new Color(1, 1, 1, 0.6f)); break;
+                case Ev.BrickHit:
+                    Sfx.I.Play("brick", 0.7f, Random.Range(0.95f, 1.08f));
+                    Sfx.I.Play("chip", 0.6f, Random.Range(0.9f, 1.15f));
+                    Shards(pos, BrickColour(e.a), 3, 0.6f);
+                    Sparks(pos, Color.white, 4, false, 0.8f);
+                    Ring(pos, new Color(1, 1, 1, 0.8f));
+                    break;
                 case Ev.Break:
                     Sfx.I.Play("break", 0.9f, Random.Range(0.92f, 1.1f));
-                    BreakFx(pos, BrickColour(e.a), 16, e.o); Flash(pos, BrickColour(e.a)); Shake(0.05f);
+                    Sfx.I.Play("shards", 0.5f, Random.Range(0.9f, 1.15f));
+                    Shards(pos, BrickColour(e.a), 12);
+                    BreakFx(pos, BrickColour(e.a), 8, e.o); Flash(pos, BrickColour(e.a)); Shake(0.06f);
                     Award(Achievements.Add("bricks"));
                     break;
-                case Ev.Steel: Sfx.I.Play("steel", 0.6f); break;
+                case Ev.Steel:
+                    Sfx.I.Play("clang", 0.7f, Random.Range(0.94f, 1.06f));
+                    if (e.a >= 0 && e.a < sim.bricks.Count) sim.bricks[e.a].flash = 0.15f;
+                    Sparks(pos, new Color(1f, 0.75f, 0.35f), 12, true);
+                    Ring(pos, Color.white, 1.3f);
+                    break;
                 case Ev.TwinArm: Sfx.I.Play("twin", 0.8f); break;
                 case Ev.TwinBreak:
                     Sfx.I.Play("twinbreak"); BreakFx(pos + new Vector2(-1f, 0), Color.white, 18, e.o); BreakFx(pos + new Vector2(1f, 0), Color.white, 18, e.o); Shake(0.14f);
@@ -586,8 +607,9 @@ namespace Brickmates
                 case Ev.GiftDrop: Sfx.I.Play("gift", 0.7f); break;
                 case Ev.GiftCatch:
                 {
-                    int to = e.a / 8, type = e.a % 8;
+                    int to = e.a / 16, type = e.a % 16;
                     Sfx.I.Play("catch");
+                    if (to == me && type >= 0 && type < Gift.Count) { Fly(type, pos); Sfx.I.Play("whoosh", 0.35f, 1.6f); }
                     string what = type >= 0 && type < Gift.Count ? Gift.Long[type] : "";
                     Toast(to == me ? what : PartnerName + " got: " + what, 1.6f);
                     Burst(pos, Color.white, 10, 2);
@@ -596,6 +618,10 @@ namespace Brickmates
                 }
                 case Ev.LifeLost:
                     Sfx.I.Play("lose");
+                    Sfx.I.Play("shatter", 0.8f);
+                    Shards(new Vector2(e.x, e.y), Color.white, 14, 1.2f);
+                    Sparks(new Vector2(e.x, e.y), new Color(1f, 0.4f, 0.4f), 10, true);
+                    lossT = 0.7f; lossSide = Mathf.Sign(e.y);
                     Haptics.Pulse(70);
                     Shake(0.3f);
                     lostThisLevel = true;
@@ -607,7 +633,7 @@ namespace Brickmates
                     Award(Achievements.Add("supers"));
                     if (mode == Mode.Solo && Random.value < 0.5f) Emote(1, "Wow!");
                     break;
-                case Ev.Clear: Sfx.I.Play("clear"); LevelCleared(); break;
+                case Ev.Clear: Sfx.I.Play("clear"); Sfx.I.Play("whoosh", 0.6f); ClearWave(); LevelCleared(); break;
                 case Ev.Over: Sfx.I.Play("over"); break;
                 case Ev.BossHit: Sfx.I.Play("boss", 0.9f); BreakFx(pos, th.RowColour(2, 0), 8, e.o); Flash(pos, Color.white); Shake(0.1f); break;
                 case Ev.BossDown: Sfx.I.Play("twinbreak"); Burst(new Vector2(sim.bossX, 0), th.RowColour(2, 0), 40, 6); Shake(0.35f); Award(Achievements.Add("bosses")); break;
@@ -618,9 +644,25 @@ namespace Brickmates
                     Award(Achievements.Add("shields"));
                     break;
                 case Ev.Bomb:
-                    Sfx.I.Play("boss", 1f, 0.7f); Burst(pos, new Color(1f, 0.6f, 0.2f), 30, 6); Flash(pos, Color.white); Shake(0.3f); Haptics.Pulse(50);
+                    Sfx.I.Play("boom", 1f);
+                    Shockwave(pos, new Color(1f, 0.6f, 0.2f));
+                    Shards(pos, new Color(0.35f, 0.3f, 0.3f), 14, 1.5f);
+                    Sparks(pos, new Color(1f, 0.6f, 0.2f), 18, true, 1.3f);
+                    Burst(pos, new Color(1f, 0.6f, 0.2f), 14, 6); Shake(0.35f); Haptics.Pulse(50);
                     break;
-                case Ev.LaserShot: Sfx.I.Play("click", 0.35f, 1.8f); break;
+                case Ev.LaserShot:
+                {
+                    Sfx.I.Play("zap", 0.4f, Random.Range(0.95f, 1.05f));
+                    int pi = Mathf.Clamp(e.a, 0, 1);
+                    float hw = sim.pad[pi].Half * 0.8f;
+                    var mc = Color.Lerp(th.textMe, Color.white, 0.4f);
+                    Muzzle(new Vector2(e.x - hw, e.y), mc); Muzzle(new Vector2(e.x + hw, e.y), mc);
+                    break;
+                }
+                case Ev.LaserHit:
+                    Scorch(e.a, e.x, e.y);
+                    Sparks(pos, new Color(1f, 0.8f, 0.4f), 4, false, 0.6f);
+                    break;
             }
         }
 
@@ -663,14 +705,14 @@ namespace Brickmates
         }
 
         // ------------------------------------------------------------------ particles
-        struct Part { public Vector2 p, v; public float life, max, size, rot, spin; public Color c; public int style; }
+        struct Part { public Vector2 p, v; public float life, max, size, rot, spin, z, vz; public Color c; public int style; }
         readonly List<Part> particles = new List<Part>();
 
         /// <summary>style: 0 pieces, 1 confetti, 2 stars, 3 hearts, 4 sparks, 5 bubbles, 6 fireworks, 7 ring flash, 8 petals, 9 snow, 10 coins, 11 pixels.</summary>
         void Burst(Vector2 at, Color c, int n, int style = 0, Cos tint = null)
         {
             if (style == 6) n *= 2;
-            for (int i = 0; i < n && particles.Count < 420; i++)
+            for (int i = 0; i < n && particles.Count < 480; i++)
             {
                 float a = Random.Range(0f, Mathf.PI * 2f), sp = Random.Range(1.5f, 5.5f) * (style == 4 || style == 6 ? 1.6f : 1f);
                 var col = c;
@@ -694,14 +736,17 @@ namespace Brickmates
 
         void Particles(float dt)
         {
+            float grav = GravY;
             for (int i = particles.Count - 1; i >= 0; i--)
             {
                 var q = particles[i];
-                q.life += dt; q.p += q.v * dt; q.v *= 1f - 3f * dt;
+                q.life += dt; q.p += q.v * dt;
+                if (q.style == 12 || q.style == 17) StepPart(ref q, dt, grav); else q.v *= 1f - 3f * dt;
                 if (q.style == 5) q.v += new Vector2(0f, 1.2f) * dt;
                 if (q.life >= q.max) particles.RemoveAt(i); else particles[i] = q;
             }
             shake = Mathf.MoveTowards(shake, 0f, dt * 1.2f);
+            for (int i = 0; i < 2; i++) if (padHit[i] > 0f) padHit[i] -= dt;
         }
 
         float shake;
