@@ -114,7 +114,7 @@ namespace Brickmates
                 PlayInput();
                 bool frozen = paused || partnerGone;
                 SlowMoTick(dt);
-                if (mode == Mode.Guest) GuestStep(dt * slowMo);
+                if (mode == Mode.Guest) GuestStep(dt, slowMo);
                 else if (!frozen) sim.Step(dt * slowMo);
                 if (mode == Mode.Host) HostSend(dt);
                 Feedback();
@@ -426,9 +426,10 @@ namespace Brickmates
             net.Send(sb.ToString());
         }
 
-        void GuestStep(float dt)
+        void GuestStep(float realDt, float slow)
         {
-            snapAge += dt;
+            snapAge += realDt;
+            float dt = realDt * slow;
             // the ball keeps moving between snapshots
             foreach (var b in sim.balls)
             {
@@ -442,7 +443,7 @@ namespace Brickmates
             foreach (var br in sim.bricks) if (br.flash > 0f) br.flash -= dt;
             sim.pad[0].x = Mathf.MoveTowards(sim.pad[0].x, sim.pad[0].target, 30f * dt);
             if (sim.boss) sim.bossX = Mathf.Lerp(sim.bossX, bossTarget, 12f * dt);
-            sendT += dt;
+            sendT += realDt;
             if (sendT >= 0.05f)
             {
                 sendT = 0f;
