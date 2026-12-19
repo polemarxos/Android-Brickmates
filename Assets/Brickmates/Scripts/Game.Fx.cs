@@ -180,7 +180,7 @@ namespace Brickmates
             if (p.laserT > 0f) AddChip(Gift.Laser, g ? 1f : p.laserT / 8f);
             if (p.shield) AddChip(Gift.Shield, 1f);
             if (p.aimT > 0f) AddChip(Gift.Aim, g ? 1f : p.aimT / 10f);
-            if (p.magnetT > 0f) AddChip(Gift.Magnet, g ? 1f : p.magnetT / 15f);
+            if (p.magnetT > 0f) AddChip(Gift.Magnet, g ? 1f : p.magnetT / 12f);
             if (p.shrinkT > 0f) AddChip(Gift.Shrink, g ? 1f : p.shrinkT / 8f);
             if (p.wideT > 0f) AddChip(Gift.Wide, g ? 1f : p.wideT / 12f);
             if (p.sticky > 0) AddChip(Gift.Sticky, p.sticky / 3f);

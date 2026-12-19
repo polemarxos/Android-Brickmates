@@ -132,6 +132,16 @@ namespace Brickmates
             }
             yield return Capture(dir, "gifts.jpg");
 
+            // magnet: the ball bends toward my paddle
+            StartSolo(4);
+            yield return Frames(40);
+            sim.pad[0].magnetT = 10f; sim.god = true;
+            sim.balls.Clear();
+            sim.balls.Add(new Ball { p = new Vector2(3f, -2f), v = new Vector2(2.5f, -7f), owner = 1 });
+            sim.pad[0].ai = false; sim.pad[0].x = sim.pad[0].target = -2.5f;
+            yield return Frames(9);
+            yield return Capture(dir, "magnet.jpg");
+
             // bricks dropping in at the start of a level
             StartSolo(26);
             yield return Frames(16);
@@ -203,6 +213,13 @@ namespace Brickmates
             screen = Scr.Style; shopKind = Cos.Ball; scroll = 0f;
             yield return Frames(30);
             yield return Capture(dir, "balls.jpg");
+
+            // trying on an item you don't own yet
+            foreach (var c in Cos.OfKind(Cos.Trail)) if (!c.Owned && c.price > 0) { Cos.Preview = c.id; break; }
+            screen = Scr.Style; shopKind = Cos.Trail; scroll = 0f;
+            yield return Frames(70);
+            yield return Capture(dir, "tryon.jpg");
+            Cos.Preview = null;
 
             // scrolled lists: nothing may be drawn over tabs, headers or the preview
             shopKind = Cos.Trail; scroll = 700f;

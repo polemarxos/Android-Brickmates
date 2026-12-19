@@ -101,7 +101,7 @@ namespace Brickmates
             {
                 bool mine = i == viewer;
                 var t = mine ? th : (split ? pt : th);
-                string skin = mine ? Cos.Equipped(Cos.Skin) : (split ? Pc(2) : (screen == Scr.Play ? "sk_theme" : "sk_theme"));
+                string skin = mine ? Cos.Look(Cos.Skin) : (split ? Pc(2) : (screen == Scr.Play ? "sk_theme" : "sk_theme"));
                 DrawPaddle(t, s.pad[i], i, mine || split, skin, time);
             }
 
@@ -115,8 +115,8 @@ namespace Brickmates
             foreach (var b in s.balls)
             {
                 var t = ThemeAt(b.p.y);
-                string trail = b.owner < 0 ? "tr_none" : b.owner == viewer ? Cos.Equipped(Cos.Trail) : (mode == Mode.Solo && screen == Scr.Play ? BuddyCos[0] : split ? Pc(0) : "tr_none");
-                if (screen != Scr.Play && b.owner == 0) trail = Cos.Equipped(Cos.Trail);
+                string trail = b.owner < 0 ? "tr_none" : b.owner == viewer ? Cos.Look(Cos.Trail) : (mode == Mode.Solo && screen == Scr.Play ? BuddyCos[0] : split ? Pc(0) : "tr_none");
+                if (screen != Scr.Play) trail = Cos.Look(Cos.Trail);
                 if (s.fireT > 0f) trail = "tr_flames";
                 DrawTrail(b, trail, t, time);
                 if (s.fireT > 0f) draw.Soft(b.p, Vector2.one * (0.8f + 0.1f * Mathf.Sin(time * 25f)), new Color(1f, 0.45f, 0.1f, 0.75f));
@@ -179,7 +179,22 @@ namespace Brickmates
                     {
                         float ph = Mathf.Repeat(time * 1.5f + k / 3f, 1f);
                         float r = 0.3f + ph * 1.2f;
-                        draw.Shape(new Vector2(p.x, sd * (Sim.PadY - 0.2f)), new Vector2(r, r * 0.5f), new Color(0, 0, 0, 0), Draw.SEllipse, 0f, 0.025f, 0f, Pat.None, 0.3f, A(c, 0.6f * (1f - ph), true));
+                        draw.Shape(new Vector2(p.x, sd * (Sim.PadY - 0.2f)), new Vector2(r, r * 0.5f), new Color(0, 0, 0, 0), Draw.SEllipse, 0f, 0.045f, 0.06f, Pat.None, 0.3f, A(GiftCol[Gift.Magnet], 0.9f * (1f - ph), true));
+                    }
+                    // the pull: dots running from the ball to the paddle, and a glow on the ball
+                    var mc = GiftCol[Gift.Magnet];
+                    foreach (var b in s.balls)
+                    {
+                        if (b.held || Mathf.Sign(b.v.y) != Mathf.Sign(sd) || b.p.y * sd < 0.3f) continue;
+                        var a1 = new Vector2(p.x, sd * (Sim.PadY - Sim.PadThick));
+                        for (int d = 0; d < 9; d++)
+                        {
+                            float u = (d + Mathf.Repeat(time * 3f, 1f)) / 9f;
+                            var dc = Color.Lerp(mc, Color.white, 0.35f);
+                            draw.Soft(Vector2.Lerp(b.p, a1, u), Vector2.one * 0.16f, A(mc, 0.35f * (1f - u * 0.6f), true));
+                            draw.Circle(Vector2.Lerp(b.p, a1, u), 0.065f, A(dc, 0.5f + 0.45f * (1f - u), true));
+                        }
+                        draw.Soft(b.p, Vector2.one * 0.7f, A(mc, 0.75f, true));
                     }
                 }
                 // aim guide: only for your own paddle, on your own screen
@@ -1037,7 +1052,7 @@ namespace Brickmates
         {
             float r = 0.2f;
             var h = new Vector2(r, r);
-            string id = screen != Scr.Play || owner == viewer || (owner < 0 && !split) ? Cos.Equipped(Cos.Ball) : split ? Pc(4) : "bl_theme";
+            string id = screen != Scr.Play || owner == viewer || (owner < 0 && !split) ? Cos.Look(Cos.Ball) : split ? Pc(4) : "bl_theme";
             var sk = Cos.Find(id);
             if (sk != null && sk.style != (int)BallSkin.Theme) { DrawBallSkin(sk, p, time); return; }
             switch (t.ball)

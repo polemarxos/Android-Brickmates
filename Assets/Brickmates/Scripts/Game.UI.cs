@@ -254,6 +254,7 @@ namespace Brickmates
                 case Scr.Event: DrawTrack(); break;
             }
             if (screen != Scr.Play && toasts.Count > 0) DrawToasts(VH - safeBot - 420f);
+            if (kb != null) KeyboardBox();
             if (noteT > 0f && Event.current.type == EventType.Repaint) noteT -= Time.unscaledDeltaTime;
             if (noteT > 0f)
             {
@@ -277,9 +278,26 @@ namespace Brickmates
             else if (kb.status != TouchScreenKeyboard.Status.Visible) kb = null;
         }
 
+        /// <summary>While the phone keyboard is open, show what is being typed at the top of the screen.</summary>
+        void KeyboardBox()
+        {
+            if (kb.status != TouchScreenKeyboard.Status.Visible) return;
+            Box(new Rect(0, 0, VW, VH), new Color(0f, 0f, 0f, 0.55f), 0);
+            var r = new Rect(60, safeTop + 150f, VW - 120, 230);
+            Card(r, Panel, 34, 10f);
+            Frame(r, Main, 5, 34);
+            string label = kbFor == 0 ? "Your name" : "Theme name";
+            Txt(new Rect(r.x + 40, r.y + 20, r.width - 80, 60), label, 34, th.dim, TextAnchor.MiddleLeft, Body);
+            string text = kb.text ?? "";
+            bool caret = (Time.unscaledTime * 2f) % 2f < 1f;
+            string shown = text + (caret ? "|" : " ");
+            TxtS(new Rect(r.x + 40, r.y + 90, r.width - 80, 110), shown, Fit(shown, Body, 64, r.width - 80), Lum(Panel) > 0.5f ? Ink : Color.white, TextAnchor.MiddleLeft, Body);
+        }
+
         void AskName()
         {
             kbFor = 0;
+            TouchScreenKeyboard.hideInput = false;
             if (TouchScreenKeyboard.isSupported) kb = TouchScreenKeyboard.Open(Save.Name, TouchScreenKeyboardType.Default, false, false, false, false, "Your name", 14);
             else Note("Names can be changed on the phone.");
         }
@@ -444,12 +462,16 @@ namespace Brickmates
             Txt(new Rect(x0, y, 960, 60), "Your look · online, your half of the field shows it", 32, th.dim, TextAnchor.MiddleLeft);
             y += 80;
             int count = 0;
-            for (int i = 0; i < Theme.All.Length; i++)
-            {
-                if (Theme.All[i].fest != Fest.None) continue;
-                ThemeCard(new Rect(x0 + (count % 2) * (cw + gap), y + (count / 2) * (chh + gap), cw, chh), i);
-                count++;
-            }
+            // event themes you own (or whose event is on now) come first, then the everyday themes
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < Theme.All.Length; i++)
+                {
+                    var ti = Theme.All[i];
+                    bool evUsable = ti.fest != Fest.None && ti.Usable;
+                    if (pass == 0 ? !evUsable : ti.fest != Fest.None) continue;
+                    ThemeCard(new Rect(x0 + (count % 2) * (cw + gap), y + (count / 2) * (chh + gap), cw, chh), i);
+                    count++;
+                }
             y += ((count + 1) / 2) * (chh + gap) + 20;
 
             TxtS(new Rect(x0, y, 960, 70), "Your own themes", 46, Main, TextAnchor.MiddleLeft, Head);
@@ -481,7 +503,7 @@ namespace Brickmates
             count = 0;
             for (int i = 0; i < Theme.All.Length; i++)
             {
-                if (Theme.All[i].fest == Fest.None) continue;
+                if (Theme.All[i].fest == Fest.None || Theme.All[i].Usable) continue;
                 ThemeCard(new Rect(x0 + (count % 2) * (cw + gap), y + (count / 2) * (chh + gap), cw, chh), i);
                 count++;
             }
@@ -736,7 +758,7 @@ namespace Brickmates
             "You and your mate each have a paddle: one at the bottom, one at the top. The bricks are in the middle.",
             "Drag anywhere to move your paddle. Tap to serve when you hold the ball.",
             "You share 3 lives. If the ball gets past either paddle, the team loses one.",
-            "Bricks you break sometimes drop a power-up capsule, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, gift magnet, or a nasty shrink (red, with a striped rim). The ones you have show above your bar, with a bar for the time left.",
+            "Bricks you break sometimes drop a power-up capsule, and it flies to your MATE: wide, sticky, slow, multi ball, laser paddle, fireball, bomb, shield, x2 points, aim guide, magnet (the ball bends toward your paddle and power-ups come to you), or a nasty shrink (red, with a striped rim). The ones you have show above your bar, with a bar for the time left.",
             "Lives are always 3. A shield behind your paddle can save one miss, but nothing gives extra lives.",
             "Hit the ball in turns (you, mate, you...) to build the combo: up to x5 points. Fill the meter for a super ball that smashes through bricks.",
             "Tough bricks have little lights, one for each hit they can still take (2, 3 or 4 hits); they crack as you hit them. Grey steel bricks with rivets never break, and you don't need to break them to clear a level.",
@@ -877,7 +899,9 @@ namespace Brickmates
             }
 
             // (power-up chips are drawn in the field: DrawChips)
-            DrawToasts(VH * 0.5f + 150f);
+            bool waiting = true;
+            foreach (var b in sim.balls) if (!b.held) { waiting = false; break; }
+            if (paused || sim.over || sim.cleared || waiting) DrawToasts(VH * 0.5f + 150f);
 
             if (emoteMenu) EmoteMenu();
             // panels
