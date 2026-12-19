@@ -30,6 +30,7 @@ namespace Brickmates
         readonly System.Collections.Generic.LinkedList<(byte[] data, string key)> outq = new System.Collections.Generic.LinkedList<(byte[], string)>();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         volatile bool closing;
+        volatile int gen;
 
         public bool Connected => state == St.Connected;
 
@@ -37,6 +38,7 @@ namespace Brickmates
         {
             Close();
             closing = false;
+            gen++;
             state = St.Connecting;
             error = "";
             var t = new Thread(() =>
@@ -67,7 +69,8 @@ namespace Brickmates
                     state = St.Connected;
                     reader = new Thread(ReadLoop) { IsBackground = true, Name = "mqtt-read" };
                     reader.Start();
-                    writer = new Thread(WriteLoop) { IsBackground = true, Name = "mqtt-write" };
+                    int myGen = gen;
+                    writer = new Thread(() => WriteLoop(myGen)) { IsBackground = true, Name = "mqtt-write" };
                     writer.Start();
                 }
                 catch (Exception e)
@@ -107,14 +110,14 @@ namespace Brickmates
             }
         }
 
-        void WriteLoop()
+        void WriteLoop(int myGen)
         {
             try
             {
-                while (!closing)
+                while (!closing && myGen == gen)
                 {
                     wake.WaitOne(500);
-                    while (!closing)
+                    while (!closing && myGen == gen)
                     {
                         byte[] d;
                         lock (qlock)
@@ -132,7 +135,7 @@ namespace Brickmates
             }
             catch (Exception e)
             {
-                if (!closing) { error = e.Message; state = St.Failed; }
+                if (!closing && myGen == gen) { error = e.Message; state = St.Failed; }
             }
         }
 
