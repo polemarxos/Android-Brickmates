@@ -6,6 +6,8 @@ namespace Brickmates
     public class Ball
     {
         public Vector2 p, v;
+        public Vector2 corr;         // joined phone only: error still to blend in after a snapshot
+        public float magnet;         // being pulled by a magnet paddle (for the look)
         public int owner = -1;       // paddle that hit it last
         public bool held;
         public int holder;
@@ -16,7 +18,7 @@ namespace Brickmates
     {
         public const int Wide = 0, Sticky = 1, Slow = 2, Multi = 3, Laser = 4, Fire = 5, Bomb = 6, Shield = 7, Double = 8, Aim = 9, Magnet = 10, Shrink = 11, Count = 12;
         public static readonly string[] Names = { "WIDE", "STICKY", "SLOW", "MULTI", "LASER", "FIREBALL", "BOMB", "SHIELD", "x2 POINTS", "AIM", "MAGNET", "SHRINK" };
-        public static readonly string[] Long = { "Wide paddle", "Sticky paddle: tap to let go", "Slow ball", "Multi ball!", "Laser paddle!", "Fireball!", "Bomb ball: the next brick explodes", "Shield behind your paddle", "Double points!", "Aim guide", "Gift magnet", "Oh no, shrink!" };
+        public static readonly string[] Long = { "Wide paddle", "Sticky paddle: tap to let go", "Slow ball", "Multi ball!", "Laser paddle!", "Fireball!", "Bomb ball: the next brick explodes", "Shield behind your paddle", "Double points!", "Aim guide", "Magnet: the ball comes to you", "Oh no, shrink!" };
         static readonly float[] Weight = { 12, 9, 8, 10, 10, 8, 9, 8, 8, 6, 5, 7 };
         public static int Pick(System.Random r)
         {
@@ -242,6 +244,21 @@ namespace Brickmates
             float sp = Speed;
             var v = b.v;
             if (Mathf.Abs(v.y) < sp * 0.32f) v.y = Mathf.Sign(v.y == 0f ? 1f : v.y) * sp * 0.32f;
+            // magnet: a ball coming down to a magnet paddle bends toward it
+            for (int i = 0; i < 2; i++)
+            {
+                var mp = pad[i];
+                if (mp.magnetT <= 0f) continue;
+                float sd = PadSide(i);
+                if (Mathf.Sign(v.y) != Mathf.Sign(sd) || b.p.y * sd < 0.3f) continue;
+                float dist = (PadY - PadThick) - b.p.y * sd;
+                if (dist <= 0.05f) continue;
+                float t = dist / Mathf.Max(0.5f, Mathf.Abs(v.y));
+                float want = Mathf.Clamp((mp.x - b.p.x) / Mathf.Max(t, 0.08f), -sp * 0.9f, sp * 0.9f);
+                v.x = Mathf.MoveTowards(v.x, want, sp * 2.4f * dt);
+                b.magnet = 0.15f;
+            }
+            if (b.magnet > 0f) b.magnet -= dt;
             v = v.normalized * Mathf.MoveTowards(v.magnitude, sp, 6f * dt);
             b.v = v;
             b.p += b.v * dt;
@@ -485,7 +502,7 @@ namespace Brickmates
                 case Gift.Shield: p.shield = true; break;
                 case Gift.Double: doubleT = 10f; break;
                 case Gift.Aim: p.aimT = 10f; break;
-                case Gift.Magnet: p.magnetT = 15f; break;
+                case Gift.Magnet: p.magnetT = 12f; break;
                 case Gift.Shrink: p.shrinkT = 8f; p.wideT = 0f; break;
                 case Gift.Multi:
                     var src = balls.FindAll(x => !x.held);

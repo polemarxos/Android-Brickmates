@@ -220,6 +220,7 @@ namespace Brickmates
         {
             screen = s;
             scroll = 0f;
+            Cos.Preview = null;
             Sfx.I.Play("click", 0.5f);
         }
 
@@ -283,9 +284,9 @@ namespace Brickmates
             screen = Scr.Play;
             ResetFx();
             DropRange(sim);
-            Toast(th.levelWord + " " + sim.level + " · " + Level.WorldName(sim.level), 2.2f);
-            if (Level.IsBoss(sim.level)) Toast("BOSS! Hit it " + sim.bossMax + " times", 2.2f);
-            if (!Save.SeenHelp) { Save.SeenHelp = true; Toast("Drag to move · tap to serve", 3.5f); }
+            Toast(th.levelWord + " " + sim.level + " · " + Level.WorldName(sim.level), 2.2f, true);
+            if (Level.IsBoss(sim.level)) Toast("BOSS! Hit it " + sim.bossMax + " times", 2.2f, true);
+            if (!Save.SeenHelp) { Save.SeenHelp = true; Toast("Drag to move · tap to serve", 3.5f, true); }
         }
 
         void NextLevel()
@@ -435,6 +436,9 @@ namespace Brickmates
             {
                 if (b.held) continue;
                 b.p += b.v * dt;
+                // blend in the last correction over ~0.1 s instead of jumping
+                var step = b.corr * Mathf.Min(1f, realDt * 14f);
+                b.p += step; b.corr -= step;
                 if (b.p.x < -Sim.HalfW + Sim.BallR && b.v.x < 0f) { b.p.x = -Sim.HalfW + Sim.BallR; b.v.x = -b.v.x; }
                 if (b.p.x > Sim.HalfW - Sim.BallR && b.v.x > 0f) { b.p.x = Sim.HalfW - Sim.BallR; b.v.x = -b.v.x; }
             }
@@ -489,8 +493,10 @@ namespace Brickmates
                     b.held = (fl & 1) != 0; b.super = (fl & 2) != 0 ? 1f : 0f; b.holder = (fl & 4) != 0 ? 1 : 0; b.owner = (fl & 8) != 0 ? 0 : (fl & 16) != 0 ? 1 : -1;
                     // a little ahead of the snapshot (it is ~50 ms old), blended so the ball doesn't jump
                     if (!b.held) np += b.v * 0.05f;
-                    if (!sameCount || b.held || (np - b.p).magnitude > 1.2f) b.p = np;
-                    else b.p = Vector2.Lerp(b.p, np, 0.55f);
+                    // where the ball will be after the correction still pending: compare with that
+                    var shown = b.p + b.corr;
+                    if (!sameCount || b.held || (np - shown).magnitude > 1.5f) { b.p = np; b.corr = Vector2.zero; }
+                    else b.corr = np - b.p;
                     if (b.held && b.holder == 1) b.p.x = sim.pad[1].x + Mathf.Clamp(np.x - sim.pad[1].x, -0.8f, 0.8f);
                 }
 
@@ -603,7 +609,6 @@ namespace Brickmates
                     Sfx.I.Play("twinbreak"); BreakFx(pos + new Vector2(-1f, 0), Color.white, 18, e.o); BreakFx(pos + new Vector2(1f, 0), Color.white, 18, e.o); Shake(0.14f);
                     Award(Achievements.Add("twins")); Award(Achievements.Add("bricks", 2));
                     if (mode == Mode.Solo && Random.value < 0.5f) Emote(1, "Nice!");
-                    Toast("Twin bricks! +" + (100 * Mathf.Max(1, sim.Mult)), 1.4f);
                     break;
                 case Ev.GiftDrop: Sfx.I.Play("gift", 0.7f); break;
                 case Ev.GiftCatch:
@@ -611,8 +616,6 @@ namespace Brickmates
                     int to = e.a / 16, type = e.a % 16;
                     Sfx.I.Play("catch");
                     if (to == me && type >= 0 && type < Gift.Count) { Fly(type, pos); Sfx.I.Play("whoosh", 0.35f, 1.6f); }
-                    string what = type >= 0 && type < Gift.Count ? Gift.Long[type] : "";
-                    Toast(to == me ? what : PartnerName + " got: " + what, 1.6f);
                     Burst(pos, Color.white, 10, 2);
                     if (to == me) { Haptics.Pulse(25); Award(Achievements.Add("gifts")); if (type == Gift.Multi) Award(Achievements.Add("multis")); }
                     break;
@@ -627,10 +630,9 @@ namespace Brickmates
                     Shake(0.3f);
                     lostThisLevel = true;
                     if (mode == Mode.Solo && e.a == 1) Emote(1, "Sorry!");
-                    if (sim.lives > 0 && !sim.over) Toast(e.a == me ? "Missed! Tap to serve" : PartnerName + " missed it", 1.6f);
                     break;
                 case Ev.Super:
-                    Sfx.I.Play("super"); Toast("SUPER BALL!", 1.4f); Haptics.Pulse(40); Shake(0.12f); Burst(pos, th.meterFill, 20, 2);
+                    Sfx.I.Play("super"); Haptics.Pulse(40); Shake(0.12f); Burst(pos, th.meterFill, 20, 2);
                     Award(Achievements.Add("supers"));
                     if (mode == Mode.Solo && Random.value < 0.5f) Emote(1, "Wow!");
                     break;
@@ -639,9 +641,9 @@ namespace Brickmates
                 case Ev.BossHit: Sfx.I.Play("boss", 0.9f); BreakFx(pos, th.RowColour(2, 0), 8, e.o); Flash(pos, Color.white); Shake(0.1f); break;
                 case Ev.BossDown: Sfx.I.Play("twinbreak"); Burst(new Vector2(sim.bossX, 0), th.RowColour(2, 0), 40, 6); Shake(0.35f); Award(Achievements.Add("bosses")); break;
                 case Ev.Wall: Sfx.I.Play("wall", 0.6f); break;
+                case Ev.Launch: toasts.RemoveAll(m => m.start); break;
                 case Ev.ShieldSave:
                     Sfx.I.Play("steel", 1f, 0.8f); Burst(pos, th.textMe, 18, 4); Shake(0.15f);
-                    Toast(e.a == me ? "Your shield saved it!" : PartnerName + "'s shield saved it!", 1.6f);
                     Award(Achievements.Add("shields"));
                     break;
                 case Ev.Bomb:
@@ -696,13 +698,15 @@ namespace Brickmates
         }
 
         // ------------------------------------------------------------------ messages in the middle of the screen
-        class ToastMsg { public string text; public float t, len; }
+        // While a ball is in play no message is shown: level-start messages show only before the serve
+        // (and are dropped when the ball is served); others (awards, gold, event rewards) wait for the end of the level.
+        class ToastMsg { public string text; public float t, len; public bool start; }
         readonly List<ToastMsg> toasts = new List<ToastMsg>();
-        void Toast(string s, float len)
+        void Toast(string s, float len, bool start = false)
         {
             if (toasts.Count > 0 && toasts[toasts.Count - 1].text == s) { toasts[toasts.Count - 1].t = 0f; return; }
-            toasts.Add(new ToastMsg { text = s, len = len });
-            if (toasts.Count > 3) toasts.RemoveAt(0);
+            toasts.Add(new ToastMsg { text = s, len = len, start = start });
+            if (toasts.Count > 4) toasts.RemoveAt(0);
         }
 
         // ------------------------------------------------------------------ particles
@@ -755,7 +759,7 @@ namespace Brickmates
 
         Cos EffectOf(int owner)
         {
-            string id = owner == me || (screen != Scr.Play) ? Cos.Equipped(Cos.Effect) : mode == Mode.Solo ? "fx_squares" : Pc(1);
+            string id = owner == me || (screen != Scr.Play) ? Cos.Look(Cos.Effect) : mode == Mode.Solo ? "fx_squares" : Pc(1);
             return Cos.Find(id) ?? Cos.Find("fx_squares");
         }
 

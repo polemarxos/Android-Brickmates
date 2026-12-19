@@ -286,6 +286,16 @@ namespace Brickmates
             return c != null && c.Owned && c.kind == kind ? id : Defaults[kind];
         }
 
+        /// <summary>An item being tried on in the style shop (not owned yet); shown instead of the equipped one.</summary>
+        public static string Preview;
+
+        /// <summary>What to draw for a kind: the item being tried on in the shop, else the equipped one.</summary>
+        public static string Look(int kind)
+        {
+            if (Preview != null) { var c = Find(Preview); if (c != null && c.kind == kind) return Preview; }
+            return Equipped(kind);
+        }
+
         public static void Equip(Cos c) { if (c.kind < Emote) PlayerPrefs.SetString("equip_" + c.kind + "_v2", c.id); }
 
         /// <summary>What we send to our mate: trail, effect, skin, title, ball.</summary>

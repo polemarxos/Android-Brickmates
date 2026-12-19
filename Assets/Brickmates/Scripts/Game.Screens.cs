@@ -236,6 +236,7 @@ namespace Brickmates
             if (Clicked(nr))
             {
                 kbFor = 1;
+                TouchScreenKeyboard.hideInput = false;
                 if (TouchScreenKeyboard.isSupported) kb = TouchScreenKeyboard.Open(ed.name, TouchScreenKeyboardType.Default, false, false, false, false, "Theme name", 18);
             }
             if (Btn(new Rect(560, top + 25, 220, 100), "CANCEL", 2, 34)) { ed = null; pick = null; screen = Scr.Themes; scroll = 0f; return; }
@@ -291,18 +292,34 @@ namespace Brickmates
 
         // ------------------------------------------------------------------ style shop
         int shopKind;
-        string buyConfirm;
-        float buyT;
-
         void DrawStyle()
         {
             float top = VH * PreviewFrac;
+            // what is being tried on, over the preview
+            var pv = Cos.Preview != null ? Cos.Find(Cos.Preview) : null;
+            if (pv != null)
+            {
+                string lab = "Trying on: " + pv.name;
+                int ls = Fit(lab, Body, 36, VW - 160);
+                float lw = TextW(lab, Body, ls) + 60f;
+                var lr = new Rect((VW - lw) * 0.5f, top - 92f, lw, 64f);
+                Card(lr, A(Panel, 0.92f), 32, 6f);
+                Txt(lr, lab, ls, Main, TextAnchor.MiddleCenter, Body);
+                if (pv.kind == Cos.Title || pv.kind == Cos.Emote)
+                {
+                    string big = pv.kind == Cos.Title ? pv.name : pv.name;
+                    int bs = Fit(big, Head, 64, VW - 200);
+                    float bw = TextW(big, Head, bs) + 90f;
+                    var br = new Rect((VW - bw) * 0.5f, top * 0.5f - 60f, bw, 120f);
+                    Card(br, A(th.hudMe, 0.95f), 60, 10f);
+                    Frame(br, Main, 4, 60);
+                    TxtS(br, big, bs, th.textMe, TextAnchor.MiddleCenter, Head);
+                }
+            }
             Box(new Rect(0, top, VW, VH - top), A(Panel, 0.98f), 0);
             GUI.DrawTexture(new Rect(0, top - 30, VW, 30), shadeTex, ScaleMode.StretchToFill, true, 0f, new Color(1, 1, 1, 0.6f), 0f, 0f);
             if (Btn(new Rect(40, safeTop + 30, 200, 100), "BACK", 2, 38)) { Go(Scr.Title); return; }
             GoldChip(VW - 40f, safeTop + 36f);
-            if (buyT > 0f && Event.current.type == EventType.Repaint) buyT -= Time.unscaledDeltaTime;
-            if (buyT <= 0f) buyConfirm = null;
 
             // tabs
             float tw = (VW - 80f) / Cos.Kinds;
@@ -311,9 +328,9 @@ namespace Brickmates
                 var r = new Rect(40 + k * tw + 4, top + 22, tw - 8, 90);
                 bool on = k == shopKind;
                 Card(r, on ? Main : A(Panel, 0.8f), 30, on ? 6f : 0f);
-                if (!on) Frame(r, A(Main, 0.35f), 3, 30);
-                Txt(r, Cos.KindNames[k], Fit(Cos.KindNames[k], Head, 32, tw - 20), on ? TextOn(Main) : Main, TextAnchor.MiddleCenter, Head);
-                if (Clicked(r)) { shopKind = k; scroll = 0f; }
+                if (!on) Frame(r, A(Main, 0.5f), 3, 30);
+                Txt(r, Cos.KindNames[k], Fit(Cos.KindNames[k], Body, 34, tw - 20), on ? TextOn(Main) : Main, TextAnchor.MiddleCenter, Body);
+                if (Clicked(r)) { shopKind = k; scroll = 0f; Cos.Preview = null; }
             }
 
             var items = Cos.OfKind(shopKind);
@@ -322,37 +339,44 @@ namespace Brickmates
             float y = 10f - scroll;
             float cw = 470f, chh = 170f, gap = 20f, x0 = (VW - 2 * cw - gap) * 0.5f;
             string equipped = shopKind < Cos.Emote ? Cos.Equipped(shopKind) : null;
+            bool lightPanel = Lum(Panel) > 0.5f;
+            var strong = lightPanel ? Ink : Color.white;
             for (int i = 0; i < items.Count; i++)
             {
                 var c = items[i];
                 var r = new Rect(x0 + (i % 2) * (cw + gap), y + (i / 2) * (chh + gap), cw, chh);
                 if (r.yMax < 0f || r.y > VH - listTop) continue;
-                bool own = c.Owned, eq = c.id == equipped;
+                bool own = c.Owned, eq = c.id == equipped, trying = c.id == Cos.Preview;
+                Card(r, eq ? A(Main, 0.95f) : Panel, 30, 8f);
+                Frame(r, trying ? th.textPartner : A(Main, own ? 0.75f : 0.45f), trying ? 7f : eq ? 0f : 3f, 30);
                 if (c.fest != Fest.None && !own)
                 {
                     // seasonal items: a small badge in the event's colour
                     var et = Theme.All[Theme.IndexOf(c.fest)];
-                    Box(new Rect(r.x + 10, r.y + 10, 12, r.height - 20), et.textMe, 6);
+                    Box(new Rect(r.x + 10, r.y + 14, 12, r.height - 28), et.textMe, 6);
                 }
-                Card(r, eq ? A(Main, 0.95f) : Panel, 30, 8f);
-                Frame(r, A(Main, own ? 0.7f : 0.25f), eq ? 0f : 3f, 30);
-                var tc = eq ? TextOn(Main) : own ? Main : A(th.dim, 0.75f);
-                TxtS(new Rect(r.x + 26, r.y + 18, r.width - 52, 70), c.name, Fit(c.name, Head, 42, r.width - 52), tc, TextAnchor.MiddleLeft, Head);
-                string st = eq ? "EQUIPPED" : own ? (shopKind == Cos.Emote ? "Yours · use it with Hi! online" : "Tap to use") : buyConfirm == c.id ? "Tap again to buy" : c.HowToGet();
-                Txt(new Rect(r.x + 26, r.y + 95, r.width - 52, 54), st, Fit(st, Body, 32, r.width - 52), eq ? TextOn(Main) : th.dim, TextAnchor.MiddleLeft, Body);
-                if (!own && c.price > 0)
+                var tc = eq ? TextOn(Main) : own ? Main : A(strong, 0.92f);
+                Txt(new Rect(r.x + 30, r.y + 18, r.width - 110, 70), c.name, Fit(c.name, Body, 42, r.width - 110), tc, TextAnchor.MiddleLeft, Body);
+                bool canBuy = !own && c.price > 0;
+                string st = eq ? "EQUIPPED"
+                    : own ? (shopKind == Cos.Emote ? "Yours · use it with Hi! online" : "Tap to use")
+                    : trying ? (canBuy ? (Save.Gold >= c.price ? "Tap again to buy · " + c.price.ToString("N0") : "Need " + (c.price - Save.Gold).ToString("N0") + " more gold") : c.HowToGet())
+                    : c.HowToGet();
+                var sc = eq ? TextOn(Main) : trying ? th.textPartner : A(strong, 0.78f);
+                Txt(new Rect(r.x + 30, r.y + 95, r.width - 60, 54), st, Fit(st, Body, 34, r.width - 60), sc, TextAnchor.MiddleLeft, Body);
+                if (canBuy)
                     GUI.DrawTexture(new Rect(r.xMax - 70, r.y + 24, 44, 44), Icon(LifeIcon.Coin), ScaleMode.ScaleToFit, true, 0f, new Color(1f, 0.8f, 0.25f), 0f, 0f);
                 if (Clicked(r))
                 {
-                    if (own) { if (shopKind < Cos.Emote) { Cos.Equip(c); Save.Flush(); } }
-                    else if (c.price > 0)
+                    if (own) { Cos.Preview = null; if (shopKind < Cos.Emote) { Cos.Equip(c); Save.Flush(); } }
+                    else if (!trying) { Cos.Preview = c.id; Sfx.I.Play("click", 0.5f); }
+                    else if (canBuy)
                     {
                         if (Save.Gold < c.price) Note("You need " + (c.price - Save.Gold).ToString("N0") + " more gold.");
-                        else if (buyConfirm != c.id) { buyConfirm = c.id; buyT = 2.5f; }
                         else
                         {
                             Save.Gold -= c.price; Save.Own(c.id); Cos.Equip(c); Save.Flush();
-                            buyConfirm = null;
+                            Cos.Preview = null;
                             Sfx.I.Play("clear");
                             Award(Achievements.Add("bought"));
                         }

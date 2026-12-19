@@ -22,8 +22,13 @@ namespace Brickmates
         readonly object wlock = new object();
         TcpClient tcp;
         NetworkStream ns;
-        Thread reader;
+        Thread reader, writer;
         DateTime lastSend;
+        // outgoing packets are written by a background thread, so a slow network never freezes the game;
+        // packets with a key (game snapshots, paddle input) replace an older unsent one with the same key
+        readonly object qlock = new object();
+        readonly System.Collections.Generic.LinkedList<(byte[] data, string key)> outq = new System.Collections.Generic.LinkedList<(byte[], string)>();
+        readonly AutoResetEvent wake = new AutoResetEvent(false);
         volatile bool closing;
 
         public bool Connected => state == St.Connected;
@@ -62,6 +67,8 @@ namespace Brickmates
                     state = St.Connected;
                     reader = new Thread(ReadLoop) { IsBackground = true, Name = "mqtt-read" };
                     reader.Start();
+                    writer = new Thread(WriteLoop) { IsBackground = true, Name = "mqtt-write" };
+                    writer.Start();
                 }
                 catch (Exception e)
                 {
@@ -100,6 +107,35 @@ namespace Brickmates
             }
         }
 
+        void WriteLoop()
+        {
+            try
+            {
+                while (!closing)
+                {
+                    wake.WaitOne(500);
+                    while (!closing)
+                    {
+                        byte[] d;
+                        lock (qlock)
+                        {
+                            if (outq.Count == 0) break;
+                            d = outq.First.Value.data;
+                            outq.RemoveFirst();
+                        }
+                        var stream = ns;
+                        if (stream == null) return;
+                        lock (wlock) { stream.Write(d, 0, d.Length); }
+                        lastSend = DateTime.UtcNow;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                if (!closing) { error = e.Message; state = St.Failed; }
+            }
+        }
+
         public bool TryGet(out string topic, out string text)
         {
             if (inbox.TryDequeue(out var m)) { topic = m.topic; text = Encoding.UTF8.GetString(m.data); return true; }
@@ -124,24 +160,27 @@ namespace Brickmates
             SafeSend(0xA2, b.ToArray());
         }
 
-        public void Publish(string topic, string text, bool retain = false)
+        /// <summary>key: an unsent packet with the same key is replaced (only the newest snapshot matters).</summary>
+        public void Publish(string topic, string text, bool retain = false, string key = null)
         {
             var b = new MemoryStream();
             Str(b, topic);
             var d = Encoding.UTF8.GetBytes(text ?? "");
             b.Write(d, 0, d.Length);
-            SafeSend((byte)(0x30 | (retain ? 1 : 0)), b.ToArray());
+            SafeSend((byte)(0x30 | (retain ? 1 : 0)), b.ToArray(), key);
         }
 
         /// <summary>Call every frame: keeps the connection alive.</summary>
         public void Tick()
         {
-            if (state == St.Connected && (DateTime.UtcNow - lastSend).TotalSeconds > 15) SafeSend(0xC0, new byte[0]);
+            if (state == St.Connected && (DateTime.UtcNow - lastSend).TotalSeconds > 15) { lastSend = DateTime.UtcNow; SafeSend(0xC0, new byte[0]); }
         }
 
         public void Close()
         {
             closing = true;
+            wake.Set();
+            lock (qlock) outq.Clear();
             if (state == St.Connected) { try { Send(0xE0, new byte[0]); } catch { } }
             try { tcp?.Close(); } catch { }
             tcp = null; ns = null;
@@ -150,21 +189,35 @@ namespace Brickmates
         }
 
         // ---------- wire helpers ----------
-        void SafeSend(byte header, byte[] body)
+        void SafeSend(byte header, byte[] body, string key = null)
         {
             if (state != St.Connected) return;
-            try { Send(header, body); }
-            catch (Exception e) { error = e.Message; state = St.Failed; }
+            var frame = Frame(header, body);
+            lock (qlock)
+            {
+                if (key != null)
+                    for (var n = outq.First; n != null; n = n.Next)
+                        if (n.Value.key == key) { outq.Remove(n); break; }
+                outq.AddLast((frame, key));
+                while (outq.Count > 300) outq.RemoveFirst();
+            }
+            wake.Set();
         }
 
-        void Send(byte header, byte[] body)
+        static byte[] Frame(byte header, byte[] body)
         {
             var b = new MemoryStream();
             b.WriteByte(header);
             int n = body.Length;
             do { int d = n % 128; n /= 128; if (n > 0) d |= 128; b.WriteByte((byte)d); } while (n > 0);
             b.Write(body, 0, body.Length);
-            var arr = b.ToArray();
+            return b.ToArray();
+        }
+
+        /// <summary>Writes straight away (only for CONNECT and DISCONNECT).</summary>
+        void Send(byte header, byte[] body)
+        {
+            var arr = Frame(header, body);
             lock (wlock) { ns.Write(arr, 0, arr.Length); ns.Flush(); }
             lastSend = DateTime.UtcNow;
         }

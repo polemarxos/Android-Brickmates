@@ -124,7 +124,8 @@ namespace Brickmates
         public void Send(string msg)
         {
             if (mq == null || !mq.Connected) return;
-            mq.Publish(T(host ? "h" : "c"), msg);
+            string key = msg.StartsWith("P|") ? "P" : msg.StartsWith("I|") ? "I" : null;
+            mq.Publish(T(host ? "h" : "c"), msg, false, key);
         }
 
         public bool Poll(out string msg)
