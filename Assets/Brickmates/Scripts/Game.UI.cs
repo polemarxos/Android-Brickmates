@@ -255,6 +255,7 @@ namespace Brickmates
             }
             if (screen != Scr.Play && toasts.Count > 0) DrawToasts(VH - safeBot - 420f);
             if (kb != null) KeyboardBox();
+            DrawUpdate();
             if (noteT > 0f && Event.current.type == EventType.Repaint) noteT -= Time.unscaledDeltaTime;
             if (noteT > 0f)
             {
@@ -358,7 +359,11 @@ namespace Brickmates
             Txt(new Rect(0, y + 190, VW, 60), "Co-op brick breaker for two", 42, th.dim);
 
             float bx = 140f, bw = VW - 280f, by = Mathf.Max(y + 320f, VH * 0.33f);
-            if (Btn(new Rect(bx, by, bw, 145), "PLAY ONLINE", 0, 58)) { Go(Scr.Online); onlineStep = 0; }
+            if (Btn(new Rect(bx, by, bw, 145), "PLAY ONLINE", 0, 58))
+            {
+                if (Outdated) { updShown = true; Note("Update to " + upd.versionName + " to play online."); }
+                else { Go(Scr.Online); onlineStep = 0; }
+            }
             if (Btn(new Rect(bx, by + 170, bw, 130), "PLAY WITH BUDDY", 1, 48)) StartSolo(Save.LastLevel);
             Txt(new Rect(bx, by + 302, bw, 44), "Buddy is a computer partner · " + th.levelWord + " " + Save.LastLevel, 32, th.dim);
             float hw = (bw - 30f) * 0.5f;

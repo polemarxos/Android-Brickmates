@@ -87,6 +87,7 @@ namespace Brickmates
             Layout();
             PointerUpdate();
             KeyboardUpdate();
+            UpdateTick();
 
             if (screen != Scr.Play)
             {
