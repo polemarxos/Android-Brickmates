@@ -239,6 +239,9 @@ namespace Brickmates
         {
             GUI.matrix = Matrix4x4.Scale(new Vector3(gs, gs, 1f));
             PollKeyboard();
+            // while the update panel is open, taps belong to it only
+            var heldClick = click;
+            if (UpdVisible) click = null;
             switch (screen)
             {
                 case Scr.Title: DrawTitle(); break;
@@ -255,6 +258,7 @@ namespace Brickmates
             }
             if (screen != Scr.Play && toasts.Count > 0) DrawToasts(VH - safeBot - 420f);
             if (kb != null) KeyboardBox();
+            if (UpdVisible) click = heldClick;
             DrawUpdate();
             if (noteT > 0f && Event.current.type == EventType.Repaint) noteT -= Time.unscaledDeltaTime;
             if (noteT > 0f)

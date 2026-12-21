@@ -45,6 +45,8 @@ namespace Brickmates
             }
         }
 
+        bool UpdVisible => upd != null && updShown && (screen == Scr.Title || screen == Scr.Online || dlId >= 0);
+
         /// <summary>True when a newer version is known: online play is closed until the update.</summary>
         bool Outdated => upd != null;
 
@@ -85,8 +87,7 @@ namespace Brickmates
         void DrawUpdate()
         {
             if (dlId >= 0) PollDownload();
-            if (upd == null || !(updShown || dlId >= 0)) return;
-            if (screen != Scr.Title && screen != Scr.Online && dlId < 0) return;
+            if (!UpdVisible) return;
             Box(new Rect(0, 0, VW, VH), new Color(0f, 0f, 0f, 0.6f), 0);
             var r = new Rect(70, VH * 0.5f - 300f, VW - 140, 600);
             Card(r, Panel, 40, 12f);
@@ -103,7 +104,8 @@ namespace Brickmates
                 if (Btn(new Rect(r.x + 160, r.y + 440, r.width - 320, 110), "HIDE", 2, 38)) { updShown = false; }
                 return;
             }
-            Txt(new Rect(r.x + 50, r.y + 220, r.width - 100, 110), "Get the newest version to keep playing online with friends.", 34, th.dim, TextAnchor.MiddleCenter, Body);
+            const string why = "Online play needs the newest version.";
+            Txt(new Rect(r.x + 50, r.y + 225, r.width - 100, 100), why, Fit(why, Body, 36, r.width - 100), th.dim, TextAnchor.MiddleCenter, Body);
             if (Btn(new Rect(r.x + 60, r.y + 350, r.width - 120, 120), "UPDATE NOW", 0, 48)) StartDownload();
             if (Btn(new Rect(r.x + 160, r.y + 490, r.width - 320, 90), "LATER", 2, 34)) { updShown = false; updLater = true; }
         }
