@@ -79,6 +79,13 @@ namespace Brickmates
             yield return Frames(90);
             yield return Capture(dir, "1.jpg");
 
+            // the update panel (a fake newer version)
+            upd = new Feed { versionCode = 999, versionName = "9.9.9", apk = "https://example.invalid/Brickmates.apk" };
+            updShown = true;
+            yield return Frames(10);
+            yield return Capture(dir, "update.jpg");
+            upd = null; updShown = false;
+
             for (int i = 0; i < Theme.All.Length; i++)
             {
                 string name = "t_" + Theme.All[i].id + ".jpg";
