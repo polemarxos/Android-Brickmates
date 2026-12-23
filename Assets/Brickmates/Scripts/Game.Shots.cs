@@ -21,6 +21,7 @@ namespace Brickmates
 
         void Start()
         {
+            if (VideoStart()) return;   // "-video <folder>": trailer footage (Game.Video.cs)
             string dir = ShotsDir();
             if (dir == null) return;
             shots = true;

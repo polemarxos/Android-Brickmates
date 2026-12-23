@@ -62,9 +62,32 @@ namespace Brickmates
         public void Play(string name, float vol = 1f, float pitch = 1f)
         {
             if (!Save.Sound || !clips.TryGetValue(name, out var c)) return;
+            if (Game.VideoSfxLog != null)   // trailer recording (build server only): note the sound and its frame
+                Game.VideoSfxLog.WriteLine(Game.VideoFrame + " sfx " + name + " " + vol.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                    + " " + pitch.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " 0");
             var s = src[next++ % src.Length];
             s.pitch = pitch;
             s.PlayOneShot(c, vol);
+        }
+
+        /// <summary>Trailer recording only: every sound saved once as a 16-bit mono WAV.</summary>
+        public void DumpClips(string dir)
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            foreach (var kv in clips)
+            {
+                var c = kv.Value;
+                var d = new float[c.samples * c.channels];
+                c.GetData(d, 0);
+                using (var w = new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(dir, kv.Key + ".wav"))))
+                {
+                    int bytes = d.Length * 2;
+                    w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                    w.Write(16); w.Write((short)1); w.Write((short)c.channels); w.Write(c.frequency); w.Write(c.frequency * c.channels * 2);
+                    w.Write((short)(c.channels * 2)); w.Write((short)16); w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+                    foreach (var v in d) w.Write((short)Mathf.Clamp(Mathf.RoundToInt(v * 32767f), -32768, 32767));
+                }
+            }
         }
 
         static System.Random rnd = new System.Random(7);
